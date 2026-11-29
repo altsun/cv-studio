@@ -9,3 +9,5 @@
 /.cv-*.pdf
 /.cv-lighthouse.json
 /.cv-expected.txt
+/test-results/
+/playwright-report/
