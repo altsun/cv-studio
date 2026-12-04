@@ -1,7 +1,10 @@
 import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
 import { extractPDFPage } from './pdf-import.js';
-import { createDocument, emptyEntry, fromText, isBackup, isLanguageSection, matchesLatestVersion, repairDocumentLanguages, saveVersion, suggestVersion, visibleSections } from './model.js';
+import {
+  createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
+  matchesLatestVersion, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
+} from './model.js';
 
 const $ = id => document.getElementById(id);
 const storageKey = 'cv-studio-v1';
@@ -121,7 +124,7 @@ function field(label, value, update, multiline = false) {
   const wrapper = node('label', label);
   const count = multiline ? node('small', '', 'muted counter') : null;
   const input = node(multiline ? 'textarea' : 'input');
-  input.value = value;
+  input.value = value ?? '';
   input.addEventListener('input', () => {
     update(input.value);
     updateCount();
@@ -144,6 +147,16 @@ function field(label, value, update, multiline = false) {
 function bind(label, object, property, multiline = false) {
   return field(label, object[property], value => { object[property] = value; }, multiline);
 }
+
+const entryForms = {
+  skills: { title: 'Nhóm kỹ năng', body: 'Danh sách kỹ năng' },
+  certifications: { title: 'Tên chứng chỉ', date: 'Ngày cấp', organization: 'Đơn vị cấp', body: 'Ghi chú' },
+  projects: { title: 'Tên dự án', date: 'Thời gian', body: 'Mô tả và kết quả' },
+  experience: { title: 'Chức danh', date: 'Thời gian', organization: 'Công ty', location: 'Địa điểm', body: 'Trách nhiệm / thành tựu' },
+  education: { title: 'Bằng cấp', date: 'Thời gian', organization: 'Trường', location: 'Địa điểm', body: 'Chi tiết học vấn' },
+  languages: { title: 'Ngôn ngữ', date: 'Trình độ', body: 'Ghi chú' },
+};
+const genericEntryForm = { title: 'Tiêu đề', date: 'Thời gian', organization: 'Đơn vị', location: 'Địa điểm', body: 'Nội dung' };
 
 function renderEditor(openSections = []) {
   const doc = active();
@@ -178,9 +191,11 @@ function renderEditor(openSections = []) {
     card.open = openSections.includes(index);
     const heading = node('summary', section.title || undefined);
     heading.textContent = section.title || translate('Mục chưa đặt tên');
-    const languages = isLanguageSection(section);
+    const kind = sectionKind(section);
+    const languages = kind === 'languages';
+    const form = entryForms[kind] ?? genericEntryForm;
     const title = field('Tên mục', section.title, value => {
-      if (languages) section.kind = 'languages';
+      if (kind) section.kind = kind;
       section.title = value;
       heading.textContent = value || translate('Mục chưa đặt tên');
     });
@@ -201,17 +216,21 @@ function renderEditor(openSections = []) {
       }
     }));
     title.querySelector('input').addEventListener('change', () => {
-      if (languages !== isLanguageSection(section)) refreshEdit([index]);
+      if (kind !== sectionKind(section)) refreshEdit([index]);
     });
     card.append(heading, title, controls);
     section.entries.forEach((entry, entryIndex) => {
       const item = node('div', undefined, 'entry');
       const titleRow = node('div', undefined, 'row');
-      titleRow.append(bind(languages ? 'Ngôn ngữ' : 'Tiêu đề', entry, 'title'),
-        bind(languages ? 'Trình độ' : 'Thời gian', entry, 'date'));
+      for (const key of ['title', 'date']) {
+        if (form[key] || entry[key]) titleRow.append(bind(form[key] ?? genericEntryForm[key], entry, key));
+      }
       const organization = node('div', undefined, 'row');
-      organization.append(bind('Đơn vị', entry, 'organization'), bind('Địa điểm', entry, 'location'));
-      const body = bind('Nội dung', entry, 'body', true);
+      for (const key of ['organization', 'location']) {
+        if (form[key] || entry[key]) organization.append(bind(form[key] ?? genericEntryForm[key], entry, key));
+      }
+      const extras = Object.keys(entryDetails).filter(key => sectionDetailKeys[kind]?.includes(key) || entry[key]);
+      const body = bind(form.body, entry, 'body', true);
       const input = body.querySelector('textarea');
       const toolbar = node('div', undefined, 'actions');
       const mark = (before, after = '') => {
@@ -230,12 +249,10 @@ function renderEditor(openSections = []) {
       reorder(handle, item, section.entries, entryIndex, () => refreshEdit([index]));
       toolbar.append(handle, earlier, later);
       item.append(titleRow);
-      if (!languages || entry.organization || entry.location) item.append(organization);
-      item.append(toolbar);
-      if (!languages || entry.body) {
-        toolbar.append(button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')));
-        item.append(body);
-      }
+      if (organization.childElementCount) item.append(organization);
+      for (const key of extras) item.append(bind(entryDetails[key], entry, key));
+      toolbar.append(button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')));
+      item.append(toolbar, body);
       item.append(button('Xóa dòng', () => {
           if (confirm('Xóa dòng này khỏi bản nháp?')) {
             section.entries.splice(entryIndex, 1);
@@ -244,7 +261,7 @@ function renderEditor(openSections = []) {
         }));
       card.append(item);
     });
-    if (!languages || section.entries.some(entry => entry.body)) card.append(node('p', 'Dùng “- ” cho gạch đầu dòng, **chữ** để in đậm và [tên](https://…) cho liên kết.', 'muted'));
+    if (section.entries.length) card.append(node('p', 'Dùng “- ” cho gạch đầu dòng, **chữ** để in đậm và [tên](https://…) cho liên kết.', 'muted'));
     card.append(button(languages ? '+ Thêm ngôn ngữ' : '+ Thêm dòng', () => { section.entries.push(emptyEntry()); refreshEdit([index]); }));
     fields.append(card);
   });
@@ -462,7 +479,8 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
     for (const entry of entries) {
       const item = node('div', undefined, cv.pdfLayout ? 'cv-entry pdf-entry' : 'cv-entry');
       block.append(item);
-      if (isLanguageSection(section) && !entry.organization && !entry.location && !entry.body) {
+      const compactLanguage = isLanguageSection(section) && !entry.organization && !entry.location;
+      if (compactLanguage && (entry.title || entry.date)) {
         const line = node('p');
         const name = node('strong');
         inline(name, entry.title);
@@ -473,9 +491,9 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
           if (entry.title) line.append(')');
         }
         item.append(line);
-        continue;
       }
-      for (const [left, right] of [[entry.title, entry.date], [entry.organization, entry.location]]) {
+      const rows = compactLanguage ? [] : [[entry.title, entry.date], [entry.organization, entry.location]];
+      for (const [left, right] of rows) {
         if (!left && !right) continue;
         const row = node('div', undefined, 'cv-line');
         const label = node('strong');
@@ -485,6 +503,11 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
         else value.textContent = right;
         row.append(label, value);
         item.append(row);
+      }
+      for (const line of entryDetailLines(entry)) {
+        const paragraph = node('p', undefined, 'item-text');
+        inline(paragraph, line);
+        item.append(paragraph);
       }
       let list;
       let listIndent;
