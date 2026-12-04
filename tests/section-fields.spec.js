@@ -79,12 +79,26 @@ test('imports text, exports the print layout as PDF and imports that PDF', async
   await importFile(page, 'resume.txt', Buffer.from([
     'An Nguyen - Engineer', 'Projects', 'Technologies: PostgreSQL',
     'Demo / source URL: https://example.com/demo', 'Certifications', 'Credential ID: CERT-456',
+    'Education', 'Field of study: Computer Science',
     'Awards', 'Engineering prize',
   ].join('\n')), 'text/plain');
   const project = section(page, 'Projects');
   await project.locator('summary').click();
   await expect(project.getByLabel('Technologies')).toHaveValue('PostgreSQL');
   await project.getByLabel('Project name').fill('Inventory');
+  const certification = section(page, 'Certifications');
+  await certification.locator('summary').click();
+  await certification.getByLabel('Certification name').fill('Cloud Certificate');
+  await certification.getByLabel('Issuer').fill('Cloud Provider');
+  const education = section(page, 'Education');
+  await education.locator('summary').click();
+  await education.getByLabel('Degree').fill('Bachelor of Science');
+  await education.getByLabel('School').fill('University');
+  await education.getByRole('button', { name: '+ Add entry', exact: true }).click();
+  await education.getByLabel('Degree').last().fill('Graduate Diploma');
+  await education.getByRole('button', { name: '+ Add entry', exact: true }).click();
+  await education.getByLabel('Degree').last().fill('Master of Science');
+  await education.getByLabel('Field of study').last().fill('Engineering');
 
   await page.locator('#export').click();
   await page.getByRole('button', { name: 'Print draft PDF', exact: true }).click();
@@ -104,4 +118,16 @@ test('imports text, exports the print layout as PDF and imports that PDF', async
   await expect(project.getByLabel('Technologies')).toHaveValue('PostgreSQL');
   await expect(project.getByLabel('Demo / source URL')).toHaveValue('https://example.com/demo');
   await expect(section(page, 'Awards')).toHaveCount(1);
+  await certification.locator('summary').click();
+  await expect(certification.getByLabel('Certification name')).toHaveCount(1);
+  await expect(certification.getByLabel('Certification name')).toHaveValue('**Cloud Certificate**');
+  await expect(certification.getByLabel('Issuer')).toHaveValue('**Cloud Provider**');
+  await expect(certification.getByLabel('Credential ID')).toHaveValue('CERT-456');
+  await education.locator('summary').click();
+  await expect(education.getByLabel('Degree')).toHaveCount(3);
+  await expect(education.getByLabel('School').first()).toHaveValue('**University**');
+  await expect(education.getByLabel('Field of study').first()).toHaveValue('Computer Science');
+  await expect(education.getByLabel('Degree').nth(1)).toHaveValue('**Graduate Diploma**');
+  await expect(education.getByLabel('Degree').last()).toHaveValue('**Master of Science**');
+  await expect(education.getByLabel('Field of study').last()).toHaveValue('Engineering');
 });
