@@ -182,15 +182,19 @@ export function fromText(text, pdfLayout = false) {
       const undatedHeader = !right && (headerIndent === undefined || indent <= headerIndent)
         && (['projects', 'certifications', 'education'].includes(kind) || (kind === 'skills' && !entry))
         && /^\*\*[^*]+\*\*$/u.test(line);
-      if (datedHeader || standaloneProject || undatedHeader) {
+      // Immediately after a dated title, an aligned issuer or school may have no location.
+      const organizationRow = readOrganization && !datedHeader && indent === headerIndent
+        && !/^[-•]\s/u.test(left)
+        && (right || (undatedHeader && (kind === 'certifications' || kind === 'education')));
+      if (organizationRow) {
+        entry.organization = left.trim();
+        entry.location = right.trim();
+        readOrganization = false;
+      } else if (datedHeader || standaloneProject || undatedHeader) {
         entry = { ...emptyEntry(), title: left.trim(), date: datedHeader ? right.trim() : '' };
         section.entries.push(entry);
         headerIndent = indent;
         readOrganization = datedHeader;
-      } else if (readOrganization && right && indent === headerIndent && !/^[-•]\s/u.test(left)) {
-        entry.organization = left.trim();
-        entry.location = right.trim();
-        readOrganization = false;
       } else {
         if (!entry) {
           entry = emptyEntry();

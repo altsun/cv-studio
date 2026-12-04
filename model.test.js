@@ -124,6 +124,23 @@ test('PDF import assigns details to the matching undated entry', () => {
   }
 });
 
+test('PDF import keeps a bold issuer or school with its dated entry', () => {
+  for (const [section, organization, label, key] of [
+    ['Certifications', '**Cloud Provider**', 'Credential ID', 'credentialId'],
+    ['Education', '**University**', 'Ngành học', 'fieldOfStudy'],
+  ]) {
+    const cv = fromText([
+      'An', section, '  **Dated entry**\t2025', '  ' + organization,
+      '  ' + label + ': First value', '  **Undated entry**', '  ' + label + ': Second value',
+    ].join('\n'), true);
+    const entries = cv.sections[0].entries;
+    assert.deepEqual(entries.map(entry => [entry.title, entry.organization, entry[key]]), [
+      ['**Dated entry**', organization, 'First value'],
+      ['**Undated entry**', '', 'Second value'],
+    ]);
+  }
+});
+
 test('PDF import groups each job with its organization, projects and bullets', async t => {
   const item = (str, x, y, width) => ({
     str, transform: [10, 0, 0, 10, x, y], width, height: 10, fontName: 'font', hasEOL: true,
