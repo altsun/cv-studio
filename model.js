@@ -135,8 +135,17 @@ export function isBackup(backup) {
 
 const pdfDate = /^(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-]))?\d{4}(?:\s*[-–—]\s*(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-])?\d{4}|present|current|now|hi\u1ec7n t\u1ea1i))?$/iu;
 
+function readEntryDetail(line, kind) {
+  const separator = line.indexOf(':');
+  if (separator < 0) return [];
+  const label = line.slice(0, separator).replace(/\*\*/gu, '').trim();
+  const key = (sectionDetailKeys[kind] ?? []).find(key =>
+    [entryDetails[key], translate(entryDetails[key], 'en')].includes(label));
+  return key ? [key, line.slice(separator + 1).trim()] : [];
+}
+
 export function fromText(text, pdfLayout = false) {
-  const lines = text.split(/\r?\n/).filter(line => line.trim());
+  const lines = text.trimStart().split(/\r?\n/);
   const cv = emptyCV();
   if (pdfLayout) cv.pdfLayout = true;
   [cv.name, cv.role = ''] = (lines.shift() || '').trim().replace(/^\*\*(.+)\*\*$/u, '$1').split(/\s+[-–|]\s+(.+)/u, 2);
@@ -148,8 +157,12 @@ export function fromText(text, pdfLayout = false) {
   let headerIndent;
   let readOrganization = false;
   const summary = [];
-  for (const raw of lines) {
+  for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
+    if (!line) {
+      readOrganization = false;
+      continue;
+    }
     const heading = line.replace(/^\*\*(.+)\*\*$/u, '$1');
     if ((sectionKind({ title: heading }) || additionalHeadings.test(heading)) && (!pdfLayout || raw === raw.trimStart())) {
       section = { title: heading, hidden: false, entries: pdfLayout ? [] : [emptyEntry()] };
@@ -160,11 +173,7 @@ export function fromText(text, pdfLayout = false) {
       readOrganization = false;
       continue;
     }
-    const separator = line.indexOf(':');
-    const label = separator >= 0 ? line.slice(0, separator).replace(/\*\*/gu, '').trim() : '';
-    const detailKey = (sectionDetailKeys[kind] ?? []).find(key =>
-      [entryDetails[key], translate(entryDetails[key], 'en')].includes(label));
-    const detailValue = detailKey && line.slice(separator + 1).trim();
+    const [detailKey, detailValue] = readEntryDetail(line, kind);
     if (detailValue && !entry?.[detailKey]) {
       if (!entry) {
         entry = emptyEntry();
@@ -182,10 +191,12 @@ export function fromText(text, pdfLayout = false) {
       const undatedHeader = !right && (headerIndent === undefined || indent <= headerIndent)
         && (['projects', 'certifications', 'education'].includes(kind) || (kind === 'skills' && !entry))
         && /^\*\*[^*]+\*\*$/u.test(line);
-      // Immediately after a dated title, an aligned issuer or school may have no location.
+      const canHaveUndatedOrganization = kind === 'certifications' || kind === 'education';
+      // Without a date or location, require a section-specific detail directly after the issuer or school.
       const organizationRow = readOrganization && !datedHeader && indent === headerIndent
         && !/^[-•]\s/u.test(left)
-        && (right || (undatedHeader && (kind === 'certifications' || kind === 'education')));
+        && (right || (canHaveUndatedOrganization && undatedHeader
+          && (entry.date || readEntryDetail(lines[index + 1] ?? '', kind)[1])));
       if (organizationRow) {
         entry.organization = left.trim();
         entry.location = right.trim();
@@ -194,7 +205,7 @@ export function fromText(text, pdfLayout = false) {
         entry = { ...emptyEntry(), title: left.trim(), date: datedHeader ? right.trim() : '' };
         section.entries.push(entry);
         headerIndent = indent;
-        readOrganization = datedHeader;
+        readOrganization = datedHeader || (canHaveUndatedOrganization && undatedHeader);
       } else {
         if (!entry) {
           entry = emptyEntry();

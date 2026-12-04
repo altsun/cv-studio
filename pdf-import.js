@@ -89,7 +89,7 @@ export async function extractPDFPage(page) {
   const left = lines.reduce((min, line) => Math.min(min, line[0].transform[4]), Infinity);
 
   const formatted = [];
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const first = line.find(item => item.str.trim());
     if (!first) continue;
     const [x, y] = first.transform.slice(4);
@@ -115,6 +115,13 @@ export async function extractPDFPage(page) {
       const contentX = marker.test(first.str) && line[1] && !first.str.replace(marker, '').trim()
         ? line[1].transform[4] : x;
       const indent = Math.round((contentX - left) / (first.height * 0.25 || 2));
+      const next = lines[index + 1]?.[0];
+      // Keep the extra space between bold headings when the following line shows the local line spacing.
+      if (/^\*\*[^*]+\*\*$/u.test(text) && /^\s*\*\*[^*]+\*\*$/u.test(prior?.text ?? '')
+        && Math.abs(x - prior.x) < 1.5 && next && Math.abs(first.height - next.height) < 0.5
+        && prior.y - y > y - next.transform[5] + first.height * 0.1) {
+        formatted.push({ text: '' });
+      }
       formatted.push({ text: ' '.repeat(indent) + text, x: contentX, y, bullet: hasBullet });
     }
   }

@@ -124,6 +124,26 @@ test('PDF import assigns details to the matching undated entry', () => {
   }
 });
 
+test('PDF import keeps undated certificates and degrees with their organizations', () => {
+  for (const [section, title, organization, label, key] of [
+    ['Certifications', 'Cloud Certificate', 'Cloud Provider', 'Credential ID', 'credentialId'],
+    ['Education', 'Bachelor of Science', 'University', 'Field of study', 'fieldOfStudy'],
+  ]) {
+    const cv = fromText([
+      'An', section, `  **${title}**`, `  **${organization}**`, `  ${label}: First value`,
+      '  **Standalone entry**', '', '  **Another entry**', `  ${label}: Second value`,
+      '  **Third entry**', '  **Fourth entry**',
+    ].join('\n'), true);
+    assert.deepEqual(cv.sections[0].entries.map(entry => [entry.title, entry.date, entry.organization, entry[key]]), [
+      [`**${title}**`, '', `**${organization}**`, 'First value'],
+      ['**Standalone entry**', '', '', undefined],
+      ['**Another entry**', '', '', 'Second value'],
+      ['**Third entry**', '', '', undefined],
+      ['**Fourth entry**', '', '', undefined],
+    ]);
+  }
+});
+
 test('PDF import keeps a bold issuer or school with its dated entry', () => {
   for (const [section, organization, label, key] of [
     ['Certifications', '**Cloud Provider**', 'Credential ID', 'credentialId'],
