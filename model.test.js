@@ -105,6 +105,25 @@ test('formatted import keeps rich text inside editable CV sections', () => {
   assert.equal(cv.sections[0].entries[0].body, '**Project**\n- Built [**the API**](https://example.com/api).');
 });
 
+test('PDF import assigns details to the matching undated entry', () => {
+  for (const [section, detail, key] of [
+    ['Projects', 'Technologies: PostgreSQL', 'technologies'],
+    ['Certifications', 'Credential ID: ABC-123', 'credentialId'],
+    ['Education', 'Ngành học: Computer Science', 'fieldOfStudy'],
+  ]) {
+    const cv = fromText([
+      'An', section, '  **First entry**', '    **Description**', '    First description',
+      '  **Second entry**', `    ${detail}`, '    Second description',
+    ].join('\n'), true);
+    const entries = cv.sections[0].entries;
+    assert.deepEqual(entries.map(entry => entry.title), ['**First entry**', '**Second entry**']);
+    assert.equal(entries[0][key], undefined);
+    assert.equal(entries[0].body, '    **Description**\n    First description');
+    assert.equal(entries[1][key], detail.split(': ')[1]);
+    assert.equal(entries[1].body, '    Second description');
+  }
+});
+
 test('PDF import groups each job with its organization, projects and bullets', async t => {
   const item = (str, x, y, width) => ({
     str, transform: [10, 0, 0, 10, x, y], width, height: 10, fontName: 'font', hasEOL: true,

@@ -179,7 +179,8 @@ export function fromText(text, pdfLayout = false) {
       const datedHeader = pdfDate.test(date) && !/^[-•]\s/u.test(left);
       const standaloneProject = !right && kind === 'projects' && /^project\s*:/iu.test(heading)
         && (headerIndent === undefined || indent <= headerIndent);
-      const undatedHeader = !entry && !right && ['projects', 'skills', 'certifications', 'education'].includes(kind)
+      const undatedHeader = !right && (headerIndent === undefined || indent <= headerIndent)
+        && (['projects', 'certifications', 'education'].includes(kind) || (kind === 'skills' && !entry))
         && /^\*\*[^*]+\*\*$/u.test(line);
       if (datedHeader || standaloneProject || undatedHeader) {
         entry = { ...emptyEntry(), title: left.trim(), date: datedHeader ? right.trim() : '' };
