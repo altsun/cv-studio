@@ -1,3 +1,5 @@
+import { translate } from './translations.js';
+
 export const emptyEntry = () => ({ title: '', date: '', organization: '', location: '', body: '' });
 export const emptyCV = () => ({
   name: '', role: '', contacts: '', summary: '',
@@ -6,12 +8,48 @@ export const emptyCV = () => ({
 });
 
 export const isLanguageSection = section => section.kind === 'languages'
-  || /^(languages?|ngo\u1ea1i ng\u1eef|ng\u00f4n ng\u1eef)$/iu.test(section.title.trim());
+  || (!Object.hasOwn(sectionTitles, section.kind) && /^(languages?|ngo\u1ea1i ng\u1eef|ng\u00f4n ng\u1eef)$/iu.test(section.title.trim()));
+
+const sectionTitles = {
+  skills: /^(skills|technical skills|kỹ năng)$/iu,
+  certifications: /^(certifications|certificates|chứng chỉ)$/iu,
+  projects: /^(projects|dự án)$/iu,
+  experience: /^(work experience|experience|professional experience|kinh nghiệm|kinh nghiệm làm việc)$/iu,
+  education: /^(education|học vấn)$/iu,
+};
+
+export function sectionKind(section) {
+  if (isLanguageSection(section)) return 'languages';
+  if (Object.hasOwn(sectionTitles, section.kind)) return section.kind;
+  return Object.keys(sectionTitles).find(kind => sectionTitles[kind].test(section.title.trim()));
+}
+
+export const entryDetails = {
+  expires: 'Ngày hết hạn',
+  credentialId: 'Mã chứng chỉ',
+  credentialUrl: 'Link xác thực',
+  projectRole: 'Vai trò trong dự án',
+  technologies: 'Công nghệ sử dụng',
+  projectUrl: 'Link demo / mã nguồn',
+  fieldOfStudy: 'Ngành học',
+};
+
+export const sectionDetailKeys = {
+  certifications: ['expires', 'credentialId', 'credentialUrl'],
+  projects: ['projectRole', 'technologies', 'projectUrl'],
+  education: ['fieldOfStudy'],
+};
+
+export function entryDetailLines(entry) {
+  return Object.entries(entryDetails).flatMap(([key, label]) =>
+    entry[key]?.trim() ? [translate(label) + ': ' + entry[key]] : []);
+}
 
 function repairLanguages(cv) {
   for (const section of cv.sections.filter(isLanguageSection)) {
     section.entries = section.entries.flatMap(entry => {
-      if (!entry.body.trim() || entry.title || entry.date || entry.organization || entry.location) return [entry];
+      if (!entry.body.trim() || entry.title || entry.date || entry.organization || entry.location
+        || Object.keys(entryDetails).some(key => entry[key])) return [entry];
       const parts = entry.body.trim().split(/\s*[\u2022\u25cf]\s*|\r?\n/u);
       const rows = parts.map(part => /^(?:-\s+)?\*\*([^*\n]+)\*\*\s*\(([^()\n]+)\)$/u.exec(part.trim()));
       if (rows.some(row => !row)) return [entry];
@@ -30,13 +68,14 @@ export function repairDocumentLanguages(document) {
 // A fresh projection of exactly the editable fields rendered in the CV.
 export function visibleSections(cv) {
   const entryKeys = Object.keys(emptyEntry());
+  const detailKeys = Object.keys(entryDetails);
   return cv.sections.filter(section => !section.hidden).flatMap(section => {
     const entries = section.entries.map(entry =>
-      Object.fromEntries(entryKeys.map(key => [key, entry[key]])))
+      Object.fromEntries([...entryKeys, ...detailKeys.filter(key => key in entry)].map(key => [key, entry[key]])))
       .filter(entry => Object.values(entry).some(value => typeof value === 'string' && value.trim()));
     if (!entries.length) return [];
     const visible = { title: section.title, hidden: false, entries };
-    if (section.kind === 'languages') visible.kind = 'languages';
+    if (section.kind === 'languages' || Object.hasOwn(sectionTitles, section.kind)) visible.kind = section.kind;
     return [visible];
   });
 }
@@ -83,7 +122,8 @@ export function isCV(cv) {
   return hasStrings(cv, ['name', 'role', 'contacts', 'summary']) && (cv.sourcePDF === undefined || (typeof cv.sourcePDF === 'string'
       && cv.sourcePDF.startsWith('data:application/pdf;base64,'))) && Array.isArray(cv.sections) && (cv.appearance === undefined || (cv.appearance && typeof cv.appearance === 'object' && !Array.isArray(cv.appearance)))
     && cv.sections.every(section => hasStrings(section, ['title']) && typeof section.hidden === 'boolean'
-      && Array.isArray(section.entries) && section.entries.every(entry => hasStrings(entry, Object.keys(emptyEntry()))));
+      && Array.isArray(section.entries) && section.entries.every(entry => hasStrings(entry, Object.keys(emptyEntry()))
+        && Object.keys(entryDetails).every(key => !(key in entry) || typeof entry[key] === 'string')));
 }
 
 export function isBackup(backup) {
@@ -94,7 +134,6 @@ export function isBackup(backup) {
 }
 
 const pdfDate = /^(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-]))?\d{4}(?:\s*[-–—]\s*(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-])?\d{4}|present|current|now|hi\u1ec7n t\u1ea1i))?$/iu;
-const projectHeading = /^(projects|dự án)$/iu;
 
 export function fromText(text, pdfLayout = false) {
   const lines = text.split(/\r?\n/).filter(line => line.trim());
@@ -102,8 +141,9 @@ export function fromText(text, pdfLayout = false) {
   if (pdfLayout) cv.pdfLayout = true;
   [cv.name, cv.role = ''] = (lines.shift() || '').trim().replace(/^\*\*(.+)\*\*$/u, '$1').split(/\s+[-–|]\s+(.+)/u, 2);
   cv.sections = [];
-  const headings = /^(work experience|experience|professional experience|projects|skills|technical skills|certifications|education|languages|awards|kinh nghiệm|dự án|kỹ năng|chứng chỉ|học vấn|ngoại ngữ|kinh nghiệm làm việc)$/iu;
+  const additionalHeadings = /^(awards|honors and awards|giải thưởng|volunteering|volunteer experience|hoạt động tình nguyện|publications|ấn phẩm)$/iu;
   let section;
+  let kind;
   let entry;
   let headerIndent;
   let readOrganization = false;
@@ -111,20 +151,37 @@ export function fromText(text, pdfLayout = false) {
   for (const raw of lines) {
     const line = raw.trim();
     const heading = line.replace(/^\*\*(.+)\*\*$/u, '$1');
-    if (headings.test(heading) && (!pdfLayout || raw === raw.trimStart())) {
+    if ((sectionKind({ title: heading }) || additionalHeadings.test(heading)) && (!pdfLayout || raw === raw.trimStart())) {
       section = { title: heading, hidden: false, entries: pdfLayout ? [] : [emptyEntry()] };
       cv.sections.push(section);
+      kind = sectionKind(section);
       entry = section.entries[0];
       headerIndent = undefined;
+      readOrganization = false;
+      continue;
+    }
+    const separator = line.indexOf(':');
+    const label = separator >= 0 ? line.slice(0, separator).replace(/\*\*/gu, '').trim() : '';
+    const detailKey = (sectionDetailKeys[kind] ?? []).find(key =>
+      [entryDetails[key], translate(entryDetails[key], 'en')].includes(label));
+    const detailValue = detailKey && line.slice(separator + 1).trim();
+    if (detailValue && !entry?.[detailKey]) {
+      if (!entry) {
+        entry = emptyEntry();
+        section.entries.push(entry);
+      }
+      entry[detailKey] = detailValue.replace(/^\[(https?:\/\/[^\]]+)\]\(\1\)$/u, '$1');
       readOrganization = false;
     } else if (section && pdfLayout) {
       const [left, right = ''] = line.split('\t', 2);
       const indent = raw.length - raw.trimStart().length;
       const date = right.trim().replace(/^\*\*(.+)\*\*$/u, '$1');
       const datedHeader = pdfDate.test(date) && !/^[-•]\s/u.test(left);
-      const standaloneProject = !right && projectHeading.test(section.title) && /^project\s*:/iu.test(heading)
+      const standaloneProject = !right && kind === 'projects' && /^project\s*:/iu.test(heading)
         && (headerIndent === undefined || indent <= headerIndent);
-      if (datedHeader || standaloneProject) {
+      const undatedHeader = !entry && !right && ['projects', 'skills', 'certifications', 'education'].includes(kind)
+        && /^\*\*[^*]+\*\*$/u.test(line);
+      if (datedHeader || standaloneProject || undatedHeader) {
         entry = { ...emptyEntry(), title: left.trim(), date: datedHeader ? right.trim() : '' };
         section.entries.push(entry);
         headerIndent = indent;

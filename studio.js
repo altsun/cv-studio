@@ -1,5 +1,5 @@
 import { examples, exampleCV } from './examples.js';
-import { createDocument, isCV, jobMatch, visibleSections } from './model.js';
+import { createDocument, entryDetailLines, isCV, jobMatch, visibleSections } from './model.js';
 import { translate, setLanguage, language } from './translations.js';
 
 const $ = id => document.getElementById(id);
@@ -104,7 +104,7 @@ export function compareCV(saved, draft) {
     [cv.name, cv.role, cv.contacts, cv.summary].filter(Boolean).join('\n'),
     ...cv.sections.map(section => [
       section.title + (section.hidden ? ' (' + translate('Đã ẩn') + ')' : ''),
-      ...section.entries.map(entry => [entry.title, entry.date, entry.organization, entry.location, entry.body].filter(Boolean).join('\n')),
+      ...section.entries.map(entry => [entry.title, entry.date, entry.organization, entry.location, ...entryDetailLines(entry), entry.body].filter(Boolean).join('\n')),
     ].join('\n')),
     Object.entries(appearance(cv)).map(([key, value]) => key + ': ' + value).join('\n'),
   ];
@@ -217,7 +217,7 @@ export function showSharePreview({ cv, original }, showDialog) {
       [payload.name, payload.role, payload.contacts, payload.summary].filter(Boolean).join('\n\n'),
       ...payload.sections.map(section => [
         section.title,
-        ...section.entries.map(entry => [entry.title, entry.date, entry.organization, entry.location, entry.body]
+        ...section.entries.map(entry => [entry.title, entry.date, entry.organization, entry.location, ...entryDetailLines(entry), entry.body]
           .filter(Boolean).join('\n')),
       ].join('\n\n')),
     ].filter(Boolean).join('\n\n'),
@@ -301,7 +301,7 @@ export function installExtras({ active, addDocument, showDialog, render, current
       [cv.role, cv.summary].map(value => value.trim()).filter(Boolean).join('\n\n'),
       ...cv.sections.filter(section => !section.hidden).map(section => {
         const entries = section.entries.map(entry =>
-          [entry.title, entry.organization, entry.date, entry.location, entry.body]
+          [entry.title, entry.organization, entry.date, entry.location, ...entryDetailLines(entry), entry.body]
             .map(value => value.trim()).filter(Boolean).join('\n')).filter(Boolean);
         return entries.length ? [section.title, ...entries].join('\n\n') : '';
       }),

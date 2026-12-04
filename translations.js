@@ -48,6 +48,26 @@ Thời gian|Dates
 Đơn vị|Organization
 Địa điểm|Location
 Nội dung|Content
+Nhóm kỹ năng|Skill group
+Danh sách kỹ năng|Skills list
+Tên chứng chỉ|Certification name
+Ngày cấp|Issue date
+Đơn vị cấp|Issuer
+Ngày hết hạn|Expiration date
+Mã chứng chỉ|Credential ID
+Link xác thực|Credential URL
+Tên dự án|Project name
+Vai trò trong dự án|Project role
+Mô tả và kết quả|Description and outcomes
+Công nghệ sử dụng|Technologies
+Link demo / mã nguồn|Demo / source URL
+Chức danh|Job title
+Công ty|Company
+Trách nhiệm / thành tựu|Responsibilities / achievements
+Bằng cấp|Degree
+Trường|School
+Chi tiết học vấn|Education details
+Ngành học|Field of study
 Dòng lên|Move entry up
 Dòng xuống|Move entry down
 In đậm|Bold
@@ -147,7 +167,7 @@ try { if (localStorage.getItem('cv-studio-language') === 'en') locale = 'en'; } 
 const requestedLocale = new URLSearchParams(globalThis.location?.search).get('lang');
 if (requestedLocale === 'vi' || requestedLocale === 'en') locale = requestedLocale;
 export const language = () => locale;
-export const translate = text => locale === 'en' && Object.hasOwn(english, text) ? english[text] : text;
+export const translate = (text, target = locale) => target === 'en' && Object.hasOwn(english, text) ? english[text] : text;
 
 export function setLanguage(value) {
   locale = value === 'en' ? 'en' : 'vi';
