@@ -23,9 +23,25 @@ npm run build
 
 Bản dựng nằm trong thư mục `dist/`. Phục vụ thư mục đó bằng máy chủ HTTP tĩnh. Ví dụ, nếu có Python 3, chạy `python -m http.server 8000 --bind 127.0.0.1 --directory dist` rồi mở [localhost:8000](http://127.0.0.1:8000).
 
+## Kiểm thử giao diện mobile
+
+Cài Python 3 và chạy từ thư mục dự án.
+
+```sh
+npm ci
+npx playwright install --with-deps chromium webkit
+npm run test:e2e
+```
+
+Playwright chạy `npm run build`, phục vụ `dist/` qua HTTP trên loopback và mở CV mẫu Công nghệ. CI hiện có chạy cả `npm test` và bộ kiểm thử Playwright.
+
+Bộ kiểm thử dùng WebKit với cấu hình iPhone 13 và Chromium với cấu hình Pixel 7 để kiểm tra thao tác chạm. Các ca hover và focus bàn phím dùng cùng kích thước viewport với chuột và bàn phím. Kiểm thử lấy màu chữ và nền thực tế từ trình duyệt và áp ngưỡng WCAG AA 4,5:1 cho chữ tab.
+
+Safari trên iPhone thật cần được kiểm tra riêng. Mở cùng CV mẫu trên iPhone, chạm qua lại giữa hai tab, kiểm tra chữ vẫn đọc rõ sau mỗi lần chạm và xác nhận chỉ panel tương ứng hiển thị. Ghi lại mẫu iPhone, phiên bản iOS và kết quả.
+
 ## Dữ liệu CV
 
-Bản nháp và lịch sử phiên bản được lưu trong trình duyệt. Dùng nút **Sao lưu** nếu muốn giữ bản sao hoặc chuyển sang trình duyệt khác. Liên kết chia sẻ chứa nội dung CV, nên bất kỳ ai có liên kết đều có thể mở bản sao.
+Bản nháp và lịch sử phiên bản được lưu trong trình duyệt. Dùng nút **Sao lưu** nếu muốn giữ bản sao hoặc chuyển sang trình duyệt khác. Liên kết mới chỉ chứa nội dung CV chỉnh sửa đang hiển thị và bố cục, không chứa mục ẩn, mục trống, PDF gốc hay lịch sử phiên bản. Hãy xem trước phạm vi dữ liệu trước khi tạo liên kết. Bất kỳ ai có liên kết đều có thể đọc nội dung; dữ liệu không được mã hóa bảo mật. Liên kết cũ vẫn mở được nhưng có thể chứa mục ẩn theo định dạng cũ. Tệp sao lưu vẫn giữ đầy đủ bản nháp và các phiên bản đã lưu.
 
 ## Đóng góp
 
