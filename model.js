@@ -5,8 +5,30 @@ export const emptyCV = () => ({
     .map(title => ({ title, hidden: false, entries: [] })),
 });
 
+export const isLanguageSection = section => section.kind === 'languages'
+  || /^(languages?|ngo\u1ea1i ng\u1eef|ng\u00f4n ng\u1eef)$/iu.test(section.title.trim());
+
+function repairLanguages(cv) {
+  for (const section of cv.sections.filter(isLanguageSection)) {
+    section.entries = section.entries.flatMap(entry => {
+      if (!entry.body.trim() || entry.title || entry.date || entry.organization || entry.location) return [entry];
+      const parts = entry.body.trim().split(/\s*[\u2022\u25cf]\s*|\r?\n/u);
+      const rows = parts.map(part => /^(?:-\s+)?\*\*([^*\n]+)\*\*\s*\(([^()\n]+)\)$/u.exec(part.trim()));
+      if (rows.some(row => !row)) return [entry];
+      return rows.map(([, title, proficiency]) => ({ ...emptyEntry(), title: title.trim(), date: proficiency.trim() }));
+    });
+  }
+  return cv;
+}
+
+export function repairDocumentLanguages(document) {
+  repairLanguages(document.draft);
+  document.versions.forEach(version => repairLanguages(version.cv));
+  return document;
+}
+
 export function createDocument(label, draft = emptyCV(), versions = []) {
-  return { id: crypto.randomUUID(), label, draft: structuredClone(draft), versions: structuredClone(versions) };
+  return repairDocumentLanguages({ id: crypto.randomUUID(), label, draft: structuredClone(draft), versions: structuredClone(versions) });
 }
 
 export function matchesLatestVersion(document, cv = document.draft) {
@@ -115,5 +137,5 @@ export function fromText(text, pdfLayout = false) {
     }
   }
   cv.summary = summary.join('\n');
-  return cv;
+  return repairLanguages(cv);
 }

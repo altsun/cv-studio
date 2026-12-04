@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { extractPDFPage } from './pdf-import.js';
-import { createDocument, fromText, isBackup, matchesLatestVersion, saveVersion, suggestVersion } from './model.js';
+import { createDocument, fromText, isBackup, isLanguageSection, matchesLatestVersion, repairDocumentLanguages, saveVersion, suggestVersion } from './model.js';
+
+test('legacy language lists split into editable rows without discarding free text', () => {
+  const doc = createDocument('CV');
+  const section = doc.draft.sections.at(-1);
+  section.title = 'LANGUAGES';
+  section.entries.push(
+    { title: '', date: '', organization: '', location: '', body: '**Vietnamese** (Native proficiency) • **English** (Professional working proficiency)' },
+    { title: '', date: '', organization: '', location: '', body: 'French coursework and an upcoming exam' },
+  );
+  saveVersion(doc, 'v1', '');
+  repairDocumentLanguages(doc);
+  assert.deepEqual(section.entries.map(({ title, date }) => [title, date]), [
+    ['Vietnamese', 'Native proficiency'],
+    ['English', 'Professional working proficiency'],
+    ['', ''],
+  ]);
+  assert.equal(section.entries[2].body, 'French coursework and an upcoming exam');
+  assert.equal(matchesLatestVersion(doc), true);
+  assert.equal(isLanguageSection({ title: 'Ngoại ngữ' }), true);
+  assert.equal(isLanguageSection({ title: 'Spoken languages', kind: 'languages' }), true);
+});
 
 test('custom versions stay independent of drafts and copies', () => {
   const doc = createDocument('Software Engineer');

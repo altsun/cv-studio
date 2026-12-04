@@ -18,6 +18,8 @@ Chia sẻ CV|Share resume
 Ứng tuyển|Job application
 Đo lường|Analytics
 Ngôn ngữ|Language
+Trình độ|Proficiency
++ Thêm ngôn ngữ|+ Add language
 Tên CV|Resume name
 Họ tên|Full name
 Vị trí|Role

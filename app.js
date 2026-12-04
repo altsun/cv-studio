@@ -1,7 +1,7 @@
 import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
 import { extractPDFPage } from './pdf-import.js';
-import { createDocument, emptyEntry, fromText, isBackup, matchesLatestVersion, saveVersion, suggestVersion } from './model.js';
+import { createDocument, emptyEntry, fromText, isBackup, isLanguageSection, matchesLatestVersion, repairDocumentLanguages, saveVersion, suggestVersion } from './model.js';
 
 const $ = id => document.getElementById(id);
 const storageKey = 'cv-studio-v1';
@@ -20,7 +20,7 @@ try {
   const stored = JSON.parse(localStorage.getItem(storageKey));
   if (stored?.documents?.length === 0 && stored.active === null) state = stored;
   else if (isBackup({ ...stored, format: storageKey }) && stored.documents.some(doc => doc.id === stored.active)) {
-    stored.documents.forEach(repairDocumentAppearance);
+    stored.documents.forEach(doc => repairDocumentLanguages(repairDocumentAppearance(doc)));
     state = stored;
   }
 } catch {
@@ -176,7 +176,9 @@ function renderEditor(openSections = []) {
     card.open = openSections.includes(index);
     const heading = node('summary', section.title || undefined);
     heading.textContent = section.title || translate('Mục chưa đặt tên');
+    const languages = isLanguageSection(section);
     const title = field('Tên mục', section.title, value => {
+      if (languages) section.kind = 'languages';
       section.title = value;
       heading.textContent = value || translate('Mục chưa đặt tên');
     });
@@ -196,11 +198,15 @@ function renderEditor(openSections = []) {
         refreshEdit();
       }
     }));
+    title.querySelector('input').addEventListener('change', () => {
+      if (languages !== isLanguageSection(section)) refreshEdit([index]);
+    });
     card.append(heading, title, controls);
     section.entries.forEach((entry, entryIndex) => {
       const item = node('div', undefined, 'entry');
       const titleRow = node('div', undefined, 'row');
-      titleRow.append(bind('Tiêu đề', entry, 'title'), bind('Thời gian', entry, 'date'));
+      titleRow.append(bind(languages ? 'Ngôn ngữ' : 'Tiêu đề', entry, 'title'),
+        bind(languages ? 'Trình độ' : 'Thời gian', entry, 'date'));
       const organization = node('div', undefined, 'row');
       organization.append(bind('Đơn vị', entry, 'organization'), bind('Địa điểm', entry, 'location'));
       const body = bind('Nội dung', entry, 'body', true);
@@ -220,9 +226,15 @@ function renderEditor(openSections = []) {
       const handle = node('span', '↕', 'drag-handle');
       handle.setAttribute('aria-hidden', 'true');
       reorder(handle, item, section.entries, entryIndex, () => refreshEdit([index]));
-      toolbar.append(handle, earlier, later, button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')));
-      item.append(titleRow, organization, toolbar, body,
-        button('Xóa dòng', () => {
+      toolbar.append(handle, earlier, later);
+      item.append(titleRow);
+      if (!languages || entry.organization || entry.location) item.append(organization);
+      item.append(toolbar);
+      if (!languages || entry.body) {
+        toolbar.append(button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')));
+        item.append(body);
+      }
+      item.append(button('Xóa dòng', () => {
           if (confirm('Xóa dòng này khỏi bản nháp?')) {
             section.entries.splice(entryIndex, 1);
             refreshEdit([index]);
@@ -230,8 +242,8 @@ function renderEditor(openSections = []) {
         }));
       card.append(item);
     });
-    card.append(node('p', 'Dùng “- ” cho gạch đầu dòng, **chữ** để in đậm và [tên](https://…) cho liên kết.', 'muted'),
-      button('+ Thêm dòng', () => { section.entries.push(emptyEntry()); refreshEdit([index]); }));
+    if (!languages || section.entries.some(entry => entry.body)) card.append(node('p', 'Dùng “- ” cho gạch đầu dòng, **chữ** để in đậm và [tên](https://…) cho liên kết.', 'muted'));
+    card.append(button(languages ? '+ Thêm ngôn ngữ' : '+ Thêm dòng', () => { section.entries.push(emptyEntry()); refreshEdit([index]); }));
     fields.append(card);
   });
 }
@@ -447,6 +459,19 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
     for (const entry of entries) {
       const item = node('div', undefined, cv.pdfLayout ? 'cv-entry pdf-entry' : 'cv-entry');
       block.append(item);
+      if (isLanguageSection(section) && !entry.organization && !entry.location && !entry.body) {
+        const line = node('p');
+        const name = node('strong');
+        inline(name, entry.title);
+        line.append(name);
+        if (entry.date) {
+          if (entry.title) line.append(' (');
+          inline(line, entry.date);
+          if (entry.title) line.append(')');
+        }
+        item.append(line);
+        continue;
+      }
       for (const [left, right] of [[entry.title, entry.date], [entry.organization, entry.location]]) {
         if (!left && !right) continue;
         const row = node('div', undefined, 'cv-line');
