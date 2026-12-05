@@ -67,7 +67,7 @@ summary{cursor:pointer;font-weight:700}
 details[open] summary{margin-bottom:12px}
 .entry{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .entry:first-of-type{margin-top:12px}
-.entry>.actions+button,.entry+button{margin-top:8px}
+#fields>.card>.actions+button,.entry>.actions+button,.entry+button{margin-top:8px}
 .row>*{flex:1 1 115px}
 .preview{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:22px clamp(12px,4vw,50px) 48px}
 .preview-bar{max-width:794px;margin:0 auto 9px;display:flex;justify-content:space-between;align-items:center;gap:8px}
