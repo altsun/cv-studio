@@ -51,7 +51,7 @@ const pages = ['vi', 'en'].flatMap(lang => {
     const index = examples.indexOf(example);
     const preview = examplePreview(content, example.template, accents[index], true);
     return {
-      lang, path: library + suffix, alternate: alternateLibrary + suffix, title, description: content.tips,
+      lang, path: library + suffix, alternate: alternateLibrary + suffix, editor, library, title, description: content.tips,
       body: `<div class="example-detail">${preview}<div class="example-copy">
         <p class="eyebrow">${content.title}</p><h1>${title}</h1><p class="lead">${content.summary}</p>
         <section class="card"><h2>${experience}</h2><p><strong>${content.role}</strong> · ${content.organization}</p><ul>${
@@ -66,6 +66,7 @@ const pages = ['vi', 'en'].flatMap(lang => {
   const openEditor = english ? 'Open the resume editor' : 'Mở trình chỉnh sửa CV';
   return [{
     lang, path: library, alternate: alternateLibrary,
+    editor, library,
     title: english ? 'Resume Examples by Industry' : 'Tạo CV theo ngành với CV Studio',
     description: english ? 'Explore technology, marketing, and accounting resume examples. Edit an example and export it as an A4 PDF.' : 'Tham khảo mẫu CV công nghệ, marketing và kế toán. Chỉnh sửa mẫu rồi xuất PDF A4.',
     body: `<section class="library-intro"><div><p class="eyebrow">${english ? 'CV Studio examples' : 'Mẫu CV Studio'}</p><h1>${english ? 'Resume Examples by Industry' : 'Tạo CV theo ngành'}</h1><p class="lead">${intro}</p></div><a class="button-link primary" href="${editor}">${openEditor}</a></section>

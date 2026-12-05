@@ -23,3 +23,11 @@ test('example pages switch language and expose a compact mobile menu', async ({ 
   await expect(page).toHaveURL(/\/en\/mau-cv\/$/);
   await expect(page.getByRole('heading', { name: 'Resume Examples by Industry', exact: true })).toBeVisible();
 });
+
+test('example navigation never links to an undefined route', async ({ page }) => {
+  await page.goto('/en/mau-cv/cong-nghe/');
+  await expect(page.locator('a[href="undefined"]')).toHaveCount(0);
+  await expect(page.locator('.brand')).toHaveAttribute('href', '/?lang=en');
+  await expect(page.locator('.site-nav a').first()).toHaveAttribute('href', '/?lang=en');
+  await expect(page.locator('.site-nav a').nth(1)).toHaveAttribute('href', '/en/mau-cv/');
+});
