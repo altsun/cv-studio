@@ -56,6 +56,7 @@ export function applyAppearance(paper, cv) {
 export function addAppearance(cv, update) {
   const panel = element('div', '');
   panel.className = 'card appearance';
+  panel.id = 'editor-layout';
   panel.append(element('h2', 'Bố cục CV'));
   let options = appearance(cv);
   const controls = {
@@ -275,10 +276,6 @@ export function installExtras({ active, addDocument, showDialog, render, current
   $('share').onclick = () => {
     if (!active()) return;
     showSharePreview(currentPreview(), showDialog);
-  };
-  $('mobile-history').onclick = () => {
-    $('mobile-menu-close').click();
-    $('history').click();
   };
 
   const example = examples.find(item => item.slug === new URLSearchParams(location.search).get('mau'));

@@ -50,6 +50,8 @@ test('legacy JSON keeps populated fields and new fields survive backup export an
   await project.getByLabel('Technologies').fill('PostgreSQL');
   await project.getByLabel('Demo / source URL').fill('https://example.com/demo');
 
+  const menu = page.getByRole('button', { name: 'Open menu' });
+  if (await menu.isVisible()) await menu.click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
   const buffer = await readFile(await download.path());
   const { documents } = JSON.parse(buffer);

@@ -1,6 +1,21 @@
 const english = Object.fromEntries(`Chỉnh sửa CV|Edit resume
 Studio|Studio
 Menu|Menu
+CV|Resume
+Quản lý CV|Manage resume
+Quản lý|Manage
+Bố cục|Layout
+Thông tin|Details
+Đi tới thêm mục|Go to add section
+Tệp và phiên bản|File and versions
+Công cụ|Tools
+Các phần CV|Resume sections
+Bắt đầu với ba bước|Start in three steps
+Điền nội dung|Add content
+Thêm thông tin và kinh nghiệm của bạn.|Add your information and experience.
+Chọn bố cục|Choose a layout
+Chọn mẫu, màu và khoảng cách phù hợp.|Choose a template, color, and spacing.
+Kiểm tra bản xem trước rồi tải CV.|Review the preview and download your resume.
 Điều hướng chính|Main navigation
 Mở menu|Open menu
 Đóng menu|Close menu
@@ -183,6 +198,10 @@ export function setLanguage(value) {
     link.href = locale === 'en' ? '/en/mau-cv/' : '/mau-cv/';
   }
   try { localStorage.setItem('cv-studio-language', locale); } catch {}
-  for (const element of document.querySelectorAll('[data-i18n]')) element.textContent = translate(element.dataset.i18n);
+  for (const element of document.querySelectorAll('[data-i18n]')) {
+    const text = [...element.childNodes].find(node => node.nodeType === Node.TEXT_NODE);
+    if (text) text.nodeValue = translate(element.dataset.i18n);
+    else if (!element.firstElementChild) element.textContent = translate(element.dataset.i18n);
+  }
   for (const element of document.querySelectorAll('[data-i18n-aria]')) element.setAttribute('aria-label', translate(element.dataset.i18nAria));
 }

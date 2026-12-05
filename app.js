@@ -161,33 +161,41 @@ const genericEntryForm = { title: 'Tiêu đề', date: 'Thời gian', organizati
 function renderEditor(openSections = []) {
   const doc = active();
   const documents = $('documents');
+  const onboarding = $('onboarding');
+  onboarding.hidden = Boolean(doc);
   documents.replaceChildren(...state.documents.map(item => new Option(item.label || translate('CV chưa đặt tên'), item.id)));
   for (const id of ['documents', 'duplicate', 'delete', 'backup', 'history', 'save', 'export', 'add-section', 'job', 'analyze', 'share']) {
     $(id).disabled = !doc;
   }
   const fields = $('fields');
+  const titleSlot = $('document-title');
+  const sectionNav = $('section-nav');
+  sectionNav.hidden = !doc;
   if (!doc) {
     documents.add(new Option(translate('Chưa có CV'), ''));
+    titleSlot.replaceChildren(node('p', 'Chưa có CV', 'muted'));
     fields.replaceChildren(node('p', 'Tạo CV mới hoặc nhập tệp để bắt đầu.', 'muted'));
+    sectionNav.replaceChildren();
     return;
   }
   documents.value = doc.id;
   const cv = doc.draft;
   const basic = node('div', undefined, 'card');
+  basic.id = 'editor-info';
   const identity = node('div', undefined, 'row');
   identity.append(bind('Họ tên', cv, 'name'), bind('Vị trí', cv, 'role'));
   basic.append(identity, bind('Liên hệ', cv, 'contacts', true),
     bind('Giới thiệu', cv, 'summary', true));
-  const nameCard = node('div', undefined, 'card');
   const resumeName = bind('Tên CV', doc, 'label');
   resumeName.querySelector('input').addEventListener('input', () => {
     $('documents').selectedOptions[0].textContent = doc.label || 'CV chưa đặt tên';
   });
-  nameCard.append(resumeName);
-  fields.replaceChildren(nameCard, addAppearance(cv, () => { checkpoint(); persist(); editablePreviews.add(cv); renderPreview(cv); }), basic);
+  titleSlot.replaceChildren(resumeName);
+  fields.replaceChildren(addAppearance(cv, () => { checkpoint(); persist(); editablePreviews.add(cv); renderPreview(cv); }), basic);
 
   cv.sections.forEach((section, index) => {
     const card = node('details', undefined, 'card');
+    card.id = 'editor-section-' + index;
     card.open = openSections.includes(index);
     const heading = node('summary', section.title || undefined);
     heading.textContent = section.title || translate('Mục chưa đặt tên');
@@ -198,6 +206,8 @@ function renderEditor(openSections = []) {
       if (kind) section.kind = kind;
       section.title = value;
       heading.textContent = value || translate('Mục chưa đặt tên');
+      const navButton = sectionNav.querySelector('[data-target="editor-section-' + index + '"]');
+      if (navButton) navButton.textContent = section.title || translate('Mục chưa đặt tên');
     });
     const controls = node('div', undefined, 'actions');
     const move = offset => moveItem(cv.sections, index, index + offset, target => refreshEdit([target]));
@@ -265,6 +275,53 @@ function renderEditor(openSections = []) {
     card.append(button(languages ? '+ Thêm ngôn ngữ' : '+ Thêm dòng', () => { section.entries.push(emptyEntry()); refreshEdit([index]); }));
     fields.append(card);
   });
+  renderSectionNavigation(cv);
+}
+
+let sectionScrollBound = false;
+function renderSectionNavigation(cv) {
+  const nav = $('section-nav');
+  const items = [
+    ['editor-manage', 'Quản lý'],
+    ['editor-layout', 'Bố cục'],
+    ['editor-info', 'Thông tin'],
+    ...cv.sections.map((section, index) => ['editor-section-' + index, section.title || 'Mục chưa đặt tên']),
+    ['add-section', '+ Thêm mục'],
+  ];
+  nav.replaceChildren(...items.map(([target, label]) => {
+    const control = node('button', label);
+    control.type = 'button';
+    control.dataset.target = target;
+    if (target === 'add-section') control.setAttribute('aria-label', translate('Đi tới thêm mục'));
+    control.addEventListener('click', () => {
+      $(target)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      setActiveSection(target);
+    });
+    return control;
+  }));
+  setActiveSection('editor-manage');
+  if (!sectionScrollBound) {
+    sectionScrollBound = true;
+    $('editor-panel').addEventListener('scroll', () => requestAnimationFrame(updateActiveSection), { passive: true });
+    addEventListener('scroll', () => requestAnimationFrame(updateActiveSection), { passive: true });
+  }
+}
+
+function setActiveSection(target) {
+  for (const control of $('section-nav').querySelectorAll('button')) {
+    if (control.dataset.target === target) control.setAttribute('aria-current', 'true');
+    else control.removeAttribute('aria-current');
+  }
+}
+
+function updateActiveSection() {
+  const editorTop = $('editor-panel').getBoundingClientRect().top + $('section-nav').offsetHeight + 16;
+  let active = 'editor-manage';
+  for (const control of $('section-nav').querySelectorAll('button')) {
+    const target = $(control.dataset.target);
+    if (target && target.getBoundingClientRect().top <= editorTop) active = control.dataset.target;
+  }
+  setActiveSection(active);
 }
 
 function inline(element, text) {
@@ -677,11 +734,88 @@ menuButton.addEventListener('click', () => setMobileMenu(true));
 $('mobile-menu-close').addEventListener('click', () => setMobileMenu(false));
 menuBackdrop.addEventListener('click', () => setMobileMenu(false));
 menuPanel.addEventListener('click', event => {
-  if (event.target.closest('a')) setMobileMenu(false);
+  if (event.target.closest('a, button:not(#mobile-menu-close)')) setMobileMenu(false);
 });
 addEventListener('keydown', event => {
   if (event.key === 'Escape' && !menuPanel.hidden) setMobileMenu(false);
 });
+
+const actionLocations = {
+  document: ['new', 'duplicate', 'delete'],
+  file: ['import', 'backup', 'save', 'history', 'export'],
+  tools: ['analyze', 'job', 'share', 'metrics'],
+  edit: ['undo', 'redo'],
+};
+const mobileActionTargets = {
+  document: 'mobile-doc-actions',
+  file: 'mobile-file-actions',
+  tools: 'mobile-tool-actions',
+  edit: 'mobile-edit-actions',
+};
+const desktopActionTargets = {
+  document: 'desktop-doc-actions',
+  file: 'desktop-file-actions',
+  tools: 'desktop-tool-actions',
+  edit: 'desktop-edit-actions',
+};
+const mobileQuery = matchMedia('(max-width: 800px)');
+
+function syncActionPlacement() {
+  const mobile = mobileQuery.matches;
+  if (mobile) {
+    for (const id of ['save', 'export']) $('header-primary-actions').append($(id));
+    for (const [group, ids] of Object.entries(actionLocations)) {
+      const target = $(mobileActionTargets[group]);
+      for (const id of ids) {
+        if (id === 'save' || id === 'export') continue;
+        target.append($(id));
+      }
+    }
+  } else {
+    if (!menuPanel.hidden) setMobileMenu(false);
+    for (const [group, ids] of Object.entries(actionLocations)) {
+      const target = $(desktopActionTargets[group]);
+      for (const id of ids) target.append($(id));
+    }
+  }
+}
+
+function addActionIcons() {
+  const paths = {
+    new: ['M12 5v14', 'M5 12h14'],
+    duplicate: ['M8 8h11v11H8z', 'M5 16H4V4h12v1'],
+    delete: ['M4 7h16', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13'],
+    import: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 20h16'],
+    backup: ['M4 4h16v6H4z', 'M6 10v10h12V10', 'M9 14h6'],
+    save: ['M5 3h12l2 2v16H5z', 'M8 3v6h8V3', 'M8 15h8'],
+    history: ['M4 12a8 8 0 1 0 2-5.3', 'M4 4v5h5', 'M12 8v5l3 2'],
+    export: ['M12 3v12', 'M8 7l4-4 4 4', 'M4 14v7h16v-7'],
+    analyze: ['M12 3l1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z', 'M5 17l.7 2.3L8 20l-2.3.7L5 23l-.7-2.3L2 20l2.3-.7z'],
+    job: ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    share: ['M8 12l8-6', 'M8 12l8 6', 'M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', 'M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6', 'M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    metrics: ['M3 12h4l2-6 4 12 2-6h6'],
+    undo: ['M9 7L4 12l5 5', 'M5 12h9a5 5 0 0 1 0 10'],
+    redo: ['M15 7l5 5-5 5', 'M19 12h-9a5 5 0 0 0 0 10'],
+  };
+  for (const [id, segments] of Object.entries(paths)) {
+    const control = $(id);
+    control.classList.add('action-with-icon');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('action-icon');
+    for (const segment of segments) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', segment);
+      svg.append(path);
+    }
+    control.prepend(svg);
+  }
+}
+
+addActionIcons();
+syncActionPlacement();
+mobileQuery.addEventListener('change', syncActionPlacement);
 
 function exportPDF(cv) {
   $('dialog').close();

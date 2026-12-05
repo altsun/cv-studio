@@ -28,6 +28,8 @@ test.describe('desktop workspace', () => {
     await expect(page.getByRole('button', { name: 'Focus editor' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Focus editor' }).click();
     await expect(page.locator('#preview-panel')).toBeVisible();
+    await expect(page.locator('#save')).toBeVisible();
+    await expect(page.locator('#new svg')).toHaveCount(1);
   });
 });
 
@@ -37,7 +39,20 @@ test('mobile menu holds navigation and language while primary actions stay in th
   await expect(page.locator('#export')).toBeVisible();
 
   await page.getByRole('button', { name: 'Open menu' }).click();
-  await expect(page.getByRole('complementary', { name: 'Menu' })).toBeVisible();
+  const menu = page.getByRole('complementary', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  for (const name of ['New resume', 'Duplicate', 'Delete resume', 'Import file', 'Back up', 'History', 'Analyze resume with AI', 'Job application', 'Share resume', 'Analytics']) {
+    await expect(menu.getByRole('button', { name, exact: true })).toBeVisible();
+  }
   await page.locator('#mobile-language').selectOption('vi');
   await expect(page.getByLabel('Họ tên')).toHaveValue('Nguyễn Minh Anh');
+});
+
+test('empty workspace shows onboarding and section navigation', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('cv-studio-v1', JSON.stringify({ documents: [], active: null }));
+  });
+  await page.goto('/?lang=en');
+  await expect(page.getByRole('heading', { name: 'Start in three steps' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Resume sections' })).toBeHidden();
 });

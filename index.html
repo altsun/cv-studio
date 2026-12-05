@@ -24,9 +24,7 @@
   </nav>
   <div class="bar-actions">
     <select id="language" class="language-control" aria-label="Ngôn ngữ" data-i18n-aria="Ngôn ngữ"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
-    <button id="history" class="quiet desktop-only" data-i18n="Lịch sử">Lịch sử</button>
-    <button id="save" class="secondary" data-i18n="Lưu phiên bản">Lưu phiên bản</button>
-    <button id="export" class="primary" data-i18n="Xuất PDF">Xuất PDF</button>
+    <div id="header-primary-actions" class="header-primary-actions"></div>
     <button id="mobile-menu" class="mobile-menu-button" type="button" aria-controls="mobile-menu-panel" aria-expanded="false" aria-label="Mở menu" data-i18n-aria="Mở menu">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -45,7 +43,18 @@
   <label><span data-i18n="Ngôn ngữ">Ngôn ngữ</span>
     <select id="mobile-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
   </label>
-  <button id="mobile-history" class="quiet" data-i18n="Lịch sử">Lịch sử</button>
+  <section class="drawer-section">
+    <h3 data-i18n="CV">CV</h3>
+    <div id="mobile-doc-actions" class="drawer-action-grid"></div>
+  </section>
+  <section class="drawer-section">
+    <h3 data-i18n="Tệp và phiên bản">Tệp và phiên bản</h3>
+    <div id="mobile-file-actions" class="drawer-action-grid"></div>
+  </section>
+  <section class="drawer-section">
+    <h3 data-i18n="Công cụ">Công cụ</h3>
+    <div id="mobile-tool-actions" class="drawer-action-grid"></div>
+  </section>
 </aside>
 <nav class="mobile-tabs actions" aria-label="CV Studio">
   <button id="tab-editor" aria-controls="editor-panel" aria-pressed="true" data-i18n="Chỉnh sửa">Chỉnh sửa</button>
@@ -65,24 +74,59 @@
           <span data-i18n="Tập trung chỉnh sửa">Tập trung chỉnh sửa</span>
         </button>
       </div>
-      <div class="library">
-        <label><span data-i18n="CV đang mở">CV đang mở</span><select id="documents"></select></label>
-        <div class="actions">
-          <button id="new" class="secondary" data-i18n="Tạo CV">Tạo CV</button>
-          <button id="duplicate" data-i18n="Nhân bản">Nhân bản</button>
-          <button id="import" data-i18n="Nhập tệp">Nhập tệp</button>
-          <button id="backup" data-i18n="Sao lưu">Sao lưu</button>
-          <button id="delete" class="danger" data-i18n="Xóa CV">Xóa CV</button>
+      <section class="document-manager card" id="editor-manage" aria-label="Quản lý CV" data-i18n-aria="Quản lý CV">
+        <div class="document-picker">
+          <label><span data-i18n="CV đang mở">CV đang mở</span><select id="documents"></select></label>
+          <div id="document-title"></div>
         </div>
-        <div class="actions">
-          <button id="undo" class="quiet" data-i18n="Hoàn tác">Hoàn tác</button>
-          <button id="redo" class="quiet" data-i18n="Làm lại">Làm lại</button>
-          <button id="analyze" data-i18n="Phân tích CV bằng AI">Phân tích CV bằng AI</button>
-          <button id="job" data-i18n="Ứng tuyển">Ứng tuyển</button>
-          <button id="share" data-i18n="Chia sẻ CV">Chia sẻ CV</button>
+        <div class="tool-groups">
+          <section class="tool-group">
+            <h3 data-i18n="CV">CV</h3>
+            <div class="actions" id="desktop-doc-actions">
+              <button id="new" class="secondary" data-i18n="Tạo CV">Tạo CV</button>
+              <button id="duplicate" data-i18n="Nhân bản">Nhân bản</button>
+              <button id="delete" class="danger" data-i18n="Xóa CV">Xóa CV</button>
+            </div>
+          </section>
+          <section class="tool-group">
+            <h3 data-i18n="Tệp và phiên bản">Tệp và phiên bản</h3>
+            <div class="actions" id="desktop-file-actions">
+              <button id="import" data-i18n="Nhập tệp">Nhập tệp</button>
+              <button id="backup" data-i18n="Sao lưu">Sao lưu</button>
+              <button id="save" class="secondary primary-action" data-i18n="Lưu phiên bản">Lưu phiên bản</button>
+              <button id="history" class="quiet" data-i18n="Lịch sử">Lịch sử</button>
+              <button id="export" class="primary primary-action" data-i18n="Xuất PDF">Xuất PDF</button>
+            </div>
+          </section>
+          <section class="tool-group">
+            <h3 data-i18n="Công cụ">Công cụ</h3>
+            <div class="actions" id="desktop-tool-actions">
+              <button id="analyze" data-i18n="Phân tích CV bằng AI">Phân tích CV bằng AI</button>
+              <button id="job" data-i18n="Ứng tuyển">Ứng tuyển</button>
+              <button id="share" data-i18n="Chia sẻ CV">Chia sẻ CV</button>
+              <button id="metrics" class="quiet" data-i18n="Đo lường">Đo lường</button>
+            </div>
+          </section>
+          <section class="tool-group edit-tools">
+            <h3 data-i18n="Chỉnh sửa">Chỉnh sửa</h3>
+            <div class="actions" id="desktop-edit-actions">
+              <button id="undo" class="quiet" data-i18n="Hoàn tác">Hoàn tác</button>
+              <button id="redo" class="quiet" data-i18n="Làm lại">Làm lại</button>
+            </div>
+          </section>
         </div>
         <input hidden id="file" type="file" accept=".json,.pdf,.txt">
-      </div>
+      </section>
+      <div id="mobile-edit-actions" class="mobile-edit-actions actions"></div>
+      <nav id="section-nav" class="section-nav" aria-label="Các phần CV" data-i18n-aria="Các phần CV"></nav>
+      <section id="onboarding" class="onboarding card" hidden>
+        <h2 data-i18n="Bắt đầu với ba bước">Bắt đầu với ba bước</h2>
+        <ol>
+          <li><strong data-i18n="Điền nội dung">Điền nội dung</strong><span data-i18n="Thêm thông tin và kinh nghiệm của bạn.">Thêm thông tin và kinh nghiệm của bạn.</span></li>
+          <li><strong data-i18n="Chọn bố cục">Chọn bố cục</strong><span data-i18n="Chọn mẫu, màu và khoảng cách phù hợp.">Chọn mẫu, màu và khoảng cách phù hợp.</span></li>
+          <li><strong data-i18n="Xuất PDF">Xuất PDF</strong><span data-i18n="Kiểm tra bản xem trước rồi tải CV.">Kiểm tra bản xem trước rồi tải CV.</span></li>
+        </ol>
+      </section>
       <div id="fields"></div>
       <button id="add-section" class="secondary" data-i18n="+ Thêm mục">+ Thêm mục</button>
     </div>
@@ -97,7 +141,6 @@
     <article class="paper" id="paper"></article>
   </section>
 </main>
-<footer><a href="./mau-cv/" data-i18n="Mẫu theo ngành">Mẫu theo ngành</a> <button id="metrics" class="quiet" data-i18n="Đo lường">Đo lường</button></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-body"></div></dialog>
 </body>
 </html>
