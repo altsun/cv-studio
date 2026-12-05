@@ -255,8 +255,15 @@ export function showSharePreview({ cv, original }, showDialog) {
 
 export function installExtras({ active, addDocument, showDialog, render, currentPreview }) {
   startAnalytics();
-  $('language').value = language();
-  $('language').onchange = () => { setLanguage($('language').value); render(); };
+  for (const id of ['language', 'mobile-language']) {
+    const select = $(id);
+    select.value = language();
+    select.onchange = () => {
+      setLanguage(select.value);
+      for (const other of ['language', 'mobile-language']) $(other).value = select.value;
+      render();
+    };
+  }
   const layout = $('workspace');
   for (const tab of ['editor', 'preview']) {
     const control = $('tab-' + tab);
@@ -268,6 +275,10 @@ export function installExtras({ active, addDocument, showDialog, render, current
   $('share').onclick = () => {
     if (!active()) return;
     showSharePreview(currentPreview(), showDialog);
+  };
+  $('mobile-history').onclick = () => {
+    $('mobile-menu-close').click();
+    $('history').click();
   };
 
   const example = examples.find(item => item.slug === new URLSearchParams(location.search).get('mau'));

@@ -583,6 +583,106 @@ function showDialog(title, ...content) {
   if (!$('dialog').open) $('dialog').showModal();
 }
 
+const splitStorageKey = 'cv-studio-split';
+const workspace = $('workspace');
+const splitter = $('workspace-divider');
+const focusEditor = $('focus-editor');
+let splitRatio = 0.55;
+try {
+  const saved = Number(localStorage.getItem(splitStorageKey));
+  if (saved >= 0.35 && saved <= 0.75) splitRatio = saved;
+} catch {}
+
+function splitBounds() {
+  const width = workspace.getBoundingClientRect().width;
+  return { width, min: 520, max: Math.max(520, Math.min(760, width - 531)) };
+}
+
+function applySplit(width) {
+  const bounds = splitBounds();
+  const next = Math.round(Math.min(bounds.max, Math.max(bounds.min, width)));
+  workspace.style.setProperty('--editor-width', next + 'px');
+  splitter.setAttribute('aria-valuenow', String(Math.round(next / Math.max(1, bounds.width) * 100)));
+  return next;
+}
+
+function restoreSplit() {
+  if (innerWidth < 1120) return;
+  const bounds = splitBounds();
+  applySplit(Math.min(bounds.max, Math.max(bounds.min, splitRatio * bounds.width)));
+}
+
+function refitPreview() {
+  requestAnimationFrame(() => {
+    if (displayedCV && innerWidth >= 1120 && workspace.dataset.mode !== 'editor') {
+      renderPreview(displayedCV, displayingOriginalPDF);
+    }
+  });
+}
+
+splitter.addEventListener('pointerdown', event => {
+  if (innerWidth < 1120) return;
+  splitter.setPointerCapture(event.pointerId);
+  const move = moveEvent => {
+    const width = applySplit(moveEvent.clientX - workspace.getBoundingClientRect().left);
+    splitRatio = width / workspace.getBoundingClientRect().width;
+  };
+  const finish = () => {
+    splitter.removeEventListener('pointermove', move);
+    splitter.removeEventListener('pointerup', finish);
+    splitter.removeEventListener('pointercancel', finish);
+    try { localStorage.setItem(splitStorageKey, String(splitRatio)); } catch {}
+    refitPreview();
+  };
+  splitter.addEventListener('pointermove', move);
+  splitter.addEventListener('pointerup', finish);
+  splitter.addEventListener('pointercancel', finish);
+});
+splitter.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const bounds = splitBounds();
+  const current = parseFloat(workspace.style.getPropertyValue('--editor-width')) || splitRatio * bounds.width;
+  const next = event.key === 'Home' ? bounds.min : event.key === 'End' ? bounds.max
+    : current + (event.key === 'ArrowLeft' ? -24 : 24);
+  const width = applySplit(next);
+  splitRatio = width / bounds.width;
+  try { localStorage.setItem(splitStorageKey, String(splitRatio)); } catch {}
+  refitPreview();
+});
+
+focusEditor.addEventListener('click', () => {
+  const focused = workspace.dataset.mode === 'editor';
+  if (focused) delete workspace.dataset.mode;
+  else workspace.dataset.mode = 'editor';
+  focusEditor.setAttribute('aria-pressed', String(!focused));
+  refitPreview();
+});
+addEventListener('resize', restoreSplit);
+restoreSplit();
+
+const menuButton = $('mobile-menu');
+const menuPanel = $('mobile-menu-panel');
+const menuBackdrop = $('mobile-menu-backdrop');
+function setMobileMenu(open) {
+  menuPanel.hidden = !open;
+  menuBackdrop.hidden = !open;
+  menuButton.setAttribute('aria-expanded', String(open));
+  menuButton.setAttribute('aria-label', translate(open ? 'Đóng menu' : 'Mở menu'));
+  if (open) $('mobile-menu-close').focus();
+  else if (document.activeElement !== menuButton) menuButton.focus();
+  document.body.style.overflow = open ? 'hidden' : '';
+}
+menuButton.addEventListener('click', () => setMobileMenu(true));
+$('mobile-menu-close').addEventListener('click', () => setMobileMenu(false));
+menuBackdrop.addEventListener('click', () => setMobileMenu(false));
+menuPanel.addEventListener('click', event => {
+  if (event.target.closest('a')) setMobileMenu(false);
+});
+addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !menuPanel.hidden) setMobileMenu(false);
+});
+
 function exportPDF(cv) {
   $('dialog').close();
   track('export');

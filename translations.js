@@ -1,4 +1,11 @@
 const english = Object.fromEntries(`Chỉnh sửa CV|Edit resume
+Studio|Studio
+Menu|Menu
+Điều hướng chính|Main navigation
+Mở menu|Open menu
+Đóng menu|Close menu
+Tập trung chỉnh sửa|Focus editor
+Điều chỉnh độ rộng|Resize panels
 Trình chỉnh sửa|Editor
 Chỉnh sửa|Edit
 Xem trước|Preview

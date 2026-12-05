@@ -18,46 +18,76 @@
 <body>
 <header class="bar">
   <a class="brand" href="./"><span aria-hidden="true">CV</span> CV Studio</a>
-  <div class="actions">
+  <nav class="site-nav" aria-label="Điều hướng chính" data-i18n-aria="Điều hướng chính">
+    <a class="active" href="./" aria-current="page" data-i18n="Studio">Studio</a>
     <a href="./mau-cv/" data-i18n="Mẫu theo ngành">Mẫu theo ngành</a>
-    <select id="language" aria-label="Ngôn ngữ" data-i18n-aria="Ngôn ngữ"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
-    <button id="history" class="quiet" data-i18n="Lịch sử">Lịch sử</button>
+  </nav>
+  <div class="bar-actions">
+    <select id="language" class="language-control" aria-label="Ngôn ngữ" data-i18n-aria="Ngôn ngữ"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+    <button id="history" class="quiet desktop-only" data-i18n="Lịch sử">Lịch sử</button>
     <button id="save" class="secondary" data-i18n="Lưu phiên bản">Lưu phiên bản</button>
     <button id="export" class="primary" data-i18n="Xuất PDF">Xuất PDF</button>
+    <button id="mobile-menu" class="mobile-menu-button" type="button" aria-controls="mobile-menu-panel" aria-expanded="false" aria-label="Mở menu" data-i18n-aria="Mở menu">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
   </div>
 </header>
+<div id="mobile-menu-backdrop" class="mobile-menu-backdrop" hidden></div>
+<aside id="mobile-menu-panel" class="mobile-menu-panel" aria-label="Menu" data-i18n-aria="Menu" hidden>
+  <div class="drawer-head">
+    <strong data-i18n="Menu">Menu</strong>
+    <button id="mobile-menu-close" class="icon-button" type="button" aria-label="Đóng menu" data-i18n-aria="Đóng menu">×</button>
+  </div>
+  <nav aria-label="Điều hướng chính" data-i18n-aria="Điều hướng chính">
+    <a href="./" aria-current="page" data-i18n="Studio">Studio</a>
+    <a href="./mau-cv/" data-i18n="Mẫu theo ngành">Mẫu theo ngành</a>
+  </nav>
+  <label><span data-i18n="Ngôn ngữ">Ngôn ngữ</span>
+    <select id="mobile-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+  </label>
+  <button id="mobile-history" class="quiet" data-i18n="Lịch sử">Lịch sử</button>
+</aside>
 <nav class="mobile-tabs actions" aria-label="CV Studio">
   <button id="tab-editor" aria-controls="editor-panel" aria-pressed="true" data-i18n="Chỉnh sửa">Chỉnh sửa</button>
   <button id="tab-preview" aria-controls="preview-panel" aria-pressed="false" data-i18n="Xem trước">Xem trước</button>
 </nav>
 <main id="workspace" data-panel="editor">
   <section class="editor" id="editor-panel" aria-label="Trình chỉnh sửa" data-i18n-aria="Trình chỉnh sửa">
-    <div class="intro">
-      <h1 data-i18n="Chỉnh sửa CV">Chỉnh sửa CV</h1>
-      <p data-i18n="Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.">Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.</p>
-      <p id="status" role="status"></p>
-    </div>
-    <div class="library">
-      <label><span data-i18n="CV đang mở">CV đang mở</span><select id="documents"></select></label>
-      <div class="actions">
-        <button id="new" class="secondary" data-i18n="Tạo CV">Tạo CV</button>
-        <button id="duplicate" data-i18n="Nhân bản">Nhân bản</button>
-        <button id="import" data-i18n="Nhập tệp">Nhập tệp</button>
-        <button id="backup" data-i18n="Sao lưu">Sao lưu</button>
-        <button id="delete" class="danger" data-i18n="Xóa CV">Xóa CV</button>
+    <div class="editor-inner">
+      <div class="intro">
+        <div>
+          <h1 data-i18n="Chỉnh sửa CV">Chỉnh sửa CV</h1>
+          <p data-i18n="Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.">Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.</p>
+          <p id="status" role="status"></p>
+        </div>
+        <button id="focus-editor" class="icon-button focus-button" type="button" aria-pressed="false" aria-label="Tập trung chỉnh sửa" data-i18n-aria="Tập trung chỉnh sửa">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+          <span data-i18n="Tập trung chỉnh sửa">Tập trung chỉnh sửa</span>
+        </button>
       </div>
-      <div class="actions">
-        <button id="undo" class="quiet" data-i18n="Hoàn tác">Hoàn tác</button>
-        <button id="redo" class="quiet" data-i18n="Làm lại">Làm lại</button>
-        <button id="analyze" data-i18n="Phân tích CV bằng AI">Phân tích CV bằng AI</button>
-        <button id="job" data-i18n="Ứng tuyển">Ứng tuyển</button>
-        <button id="share" data-i18n="Chia sẻ CV">Chia sẻ CV</button>
+      <div class="library">
+        <label><span data-i18n="CV đang mở">CV đang mở</span><select id="documents"></select></label>
+        <div class="actions">
+          <button id="new" class="secondary" data-i18n="Tạo CV">Tạo CV</button>
+          <button id="duplicate" data-i18n="Nhân bản">Nhân bản</button>
+          <button id="import" data-i18n="Nhập tệp">Nhập tệp</button>
+          <button id="backup" data-i18n="Sao lưu">Sao lưu</button>
+          <button id="delete" class="danger" data-i18n="Xóa CV">Xóa CV</button>
+        </div>
+        <div class="actions">
+          <button id="undo" class="quiet" data-i18n="Hoàn tác">Hoàn tác</button>
+          <button id="redo" class="quiet" data-i18n="Làm lại">Làm lại</button>
+          <button id="analyze" data-i18n="Phân tích CV bằng AI">Phân tích CV bằng AI</button>
+          <button id="job" data-i18n="Ứng tuyển">Ứng tuyển</button>
+          <button id="share" data-i18n="Chia sẻ CV">Chia sẻ CV</button>
+        </div>
+        <input hidden id="file" type="file" accept=".json,.pdf,.txt">
       </div>
-      <input hidden id="file" type="file" accept=".json,.pdf,.txt">
+      <div id="fields"></div>
+      <button id="add-section" class="secondary" data-i18n="+ Thêm mục">+ Thêm mục</button>
     </div>
-    <div id="fields"></div>
-    <button id="add-section" class="secondary" data-i18n="+ Thêm mục">+ Thêm mục</button>
   </section>
+  <div id="workspace-divider" class="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Điều chỉnh độ rộng" data-i18n-aria="Điều chỉnh độ rộng" aria-valuemin="520" aria-valuemax="760" aria-valuenow="55"></div>
   <section class="preview" id="preview-panel" aria-label="Xem trước" data-i18n-aria="Xem trước">
     <div class="preview-bar">
       <h2 data-i18n="Xem trước">Xem trước</h2>
