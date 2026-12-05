@@ -72,7 +72,9 @@ details[open] summary{margin-bottom:12px}
 .preview{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:22px clamp(12px,4vw,50px) 48px}
 .preview-bar{max-width:794px;margin:0 auto 9px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .preview-bar h2{margin:0;font-size:15px}.preview-bar a{font-size:13px;color:var(--blue)}
-.paper{background:#fff;max-width:794px;aspect-ratio:210/297;margin:auto;padding:3.4%;box-shadow:0 6px 24px #1c3a5a24;color:#202c3c;font:11px/1.43 Arial,sans-serif;overflow-wrap:anywhere}
+.preview-zoom{display:inline-flex;align-items:center;gap:2px}
+.preview-zoom button{min-width:30px;padding:4px 7px;font-size:12px}
+.paper{background:#fff;width:min(var(--preview-width,794px),100%);max-width:794px;aspect-ratio:210/297;margin:auto;padding:3.4%;box-shadow:0 6px 24px #1c3a5a24;color:#202c3c;font:11px/1.43 Arial,sans-serif;overflow-wrap:anywhere}
 .paper.paginated-paper,.paper.pdf-paper{aspect-ratio:auto;padding:0;background:none;box-shadow:none}
 .preview-page{aspect-ratio:210/297;background:#fff;padding:3.4%;box-shadow:0 6px 24px #1c3a5a24;margin-bottom:12px}
 .preview-page-content{display:flow-root}
@@ -93,7 +95,9 @@ details[open] summary{margin-bottom:12px}
 .paper ul{margin:2px 0;padding-left:17px}
 .paper li{margin:1px 0;break-inside:avoid}
 .paper .item-text{padding-left:10px}
-dialog{border:1px solid var(--line);border-radius:13px;padding:20px;width:min(530px,calc(100% - 24px));max-height:85vh;color:inherit}
+dialog{border:1px solid var(--line);border-radius:13px;padding:20px;width:min(620px,calc(100% - 24px));max-height:85dvh;overflow:auto;color:inherit}
+dialog[data-size=small]{width:min(440px,calc(100% - 24px))}
+dialog[data-size=wide]{width:min(900px,calc(100% - 24px))}
 dialog::backdrop{background:#122b4c75}
 #dialog-body{display:grid;gap:10px;justify-items:stretch}
 .ai-providers a{display:inline-flex;gap:6px;align-items:center;padding:4px}
@@ -213,4 +217,6 @@ footer{max-width:1480px;margin:auto;padding:16px clamp(16px,4vw,60px);display:fl
   .mobile-edit-actions{display:flex;justify-content:flex-end;margin:-4px 0 8px}
   .section-nav{top:0}
   .onboarding ol{grid-template-columns:1fr}
+  dialog,dialog[data-size=small],dialog[data-size=wide]{position:fixed;inset:0;width:100vw;max-width:100vw;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:18px}
+  #dialog-body{min-height:100%}
 }

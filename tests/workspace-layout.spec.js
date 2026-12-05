@@ -30,6 +30,19 @@ test.describe('desktop workspace', () => {
     await expect(page.locator('#preview-panel')).toBeVisible();
     await expect(page.locator('#save')).toBeVisible();
     await expect(page.locator('#new svg')).toHaveCount(1);
+
+    const paper = page.locator('#paper');
+    const fullWidth = await paper.evaluate(element => element.getBoundingClientRect().width);
+    await page.getByRole('button', { name: 'Zoom out preview' }).click();
+    await expect.poll(() => paper.evaluate(element => element.getBoundingClientRect().width))
+      .toBeLessThan(fullWidth - 5);
+    await page.getByRole('button', { name: 'Fit width' }).click();
+
+    await page.getByRole('button', { name: 'Save version' }).click();
+    await expect(page.getByRole('dialog')).toHaveAttribute('data-size', 'small');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.locator('#history').click();
+    await expect(page.getByRole('dialog')).toHaveAttribute('data-size', 'wide');
   });
 });
 
@@ -46,6 +59,12 @@ test('mobile menu holds navigation and language while primary actions stay in th
   }
   await page.locator('#mobile-language').selectOption('vi');
   await expect(page.getByLabel('Họ tên')).toHaveValue('Nguyễn Minh Anh');
+
+  await menu.getByRole('button', { name: 'Lịch sử', exact: true }).click();
+  const dialogBox = await page.getByRole('dialog').boundingBox();
+  const viewport = page.viewportSize();
+  expect(dialogBox.width).toBeCloseTo(viewport.width, 0);
+  expect(dialogBox.height).toBeCloseTo(viewport.height, 0);
 });
 
 test('empty workspace shows onboarding and section navigation', async ({ page }) => {

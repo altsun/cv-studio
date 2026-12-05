@@ -21,6 +21,9 @@ Mở menu|Open menu
 Đóng menu|Close menu
 Tập trung chỉnh sửa|Focus editor
 Điều chỉnh độ rộng|Resize panels
+Vừa chiều rộng|Fit width
+Thu nhỏ bản xem trước|Zoom out preview
+Phóng to bản xem trước|Zoom in preview
 Trình chỉnh sửa|Editor
 Chỉnh sửa|Edit
 Xem trước|Preview

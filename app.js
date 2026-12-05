@@ -347,6 +347,7 @@ function inline(element, text) {
 }
 
 let reflowPreview;
+let previewScale = 1;
 let previewWidth;
 new ResizeObserver(() => {
   const width = $('paper').clientWidth;
@@ -495,6 +496,18 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
 
   const controls = $('preview-controls');
   controls.replaceChildren();
+  const zoomOut = button('−', () => setPreviewScale(previewScale - 0.1));
+  zoomOut.setAttribute('aria-label', translate('Thu nhỏ bản xem trước'));
+  const zoomFit = button('Vừa', () => setPreviewScale(1));
+  zoomFit.setAttribute('aria-label', translate('Vừa chiều rộng'));
+  const zoomIn = button('+', () => setPreviewScale(previewScale + 0.1));
+  zoomIn.setAttribute('aria-label', translate('Phóng to bản xem trước'));
+  zoomOut.disabled = previewScale <= 0.6;
+  zoomIn.disabled = previewScale >= 1.1;
+  const zoom = node('div', undefined, 'preview-zoom');
+  zoom.append(zoomOut, zoomFit, zoomIn);
+  controls.append(zoom);
+  applyPreviewScale();
   paper.classList.toggle('pdf-paper', original);
   applyAppearance(paper, cv);
   $('page-count').textContent = '';
@@ -611,6 +624,19 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
   }
 }
 
+function setPreviewScale(scale) {
+  previewScale = Math.min(1.1, Math.max(0.6, Math.round(scale * 10) / 10));
+  applyPreviewScale();
+  requestAnimationFrame(() => reflowPreview?.());
+}
+
+function applyPreviewScale() {
+  const preview = $('preview-panel');
+  const style = getComputedStyle(preview);
+  const available = preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  $('paper').style.setProperty('--preview-width', (Math.max(240, Math.min(794, available)) * previewScale) + 'px');
+}
+
 function refreshEdit(openSections) {
   editablePreviews.add(active().draft);
   refresh(openSections);
@@ -634,10 +660,14 @@ function addDocument(doc) {
 }
 
 function showDialog(title, ...content) {
+  const dialog = $('dialog');
+  const wide = ['So sánh với bản nháp', 'Rà soát CV nhập', 'Lịch sử phiên bản', 'Xuất PDF', 'Xem trước phạm vi chia sẻ'];
+  const small = ['Lưu phiên bản', 'Chọn loại mục', 'Không thể nhập tệp', 'Đo lường'];
+  dialog.dataset.size = wide.includes(title) ? 'wide' : small.includes(title) ? 'small' : 'medium';
   const heading = node('h2', title);
   heading.id = 'dialog-title';
   $('dialog-body').replaceChildren(heading, ...content, button('Đóng', () => $('dialog').close()));
-  if (!$('dialog').open) $('dialog').showModal();
+  if (!dialog.open) dialog.showModal();
 }
 
 const splitStorageKey = 'cv-studio-split';
