@@ -29,6 +29,10 @@ test('legacy JSON keeps populated fields and new fields survive backup export an
     label: 'Legacy CV', draft: legacyCV, versions: [{ label: 'v1', note: '', date: '2024-01-01', cv: legacyCV }],
   }] };
   await importFile(page, 'legacy.json', Buffer.from(JSON.stringify(backup)), 'application/json');
+  const picker = page.locator('#documents');
+  const documentOptions = picker.locator('option').filter({ hasText: /^Legacy CV$/ });
+  await expect(documentOptions).toHaveCount(1);
+  await expect(picker.locator('option:checked')).toHaveText('Legacy CV');
 
   const skills = section(page, 'Skills');
   await skills.locator('summary').click();
@@ -58,12 +62,16 @@ test('legacy JSON keeps populated fields and new fields survive backup export an
   expect(documents.find(doc => doc.label === 'Legacy CV').versions[0].cv.sections).toEqual(legacyCV.sections);
 
   await importFile(page, download.suggestedFilename(), buffer, 'application/json');
-  const documentOptions = page.locator('#documents option').filter({ hasText: /^Legacy CV$/ });
-  await page.locator('#documents').selectOption(await documentOptions.last().getAttribute('value'));
+  // setInputFiles starts the async file read; the old option still exists until it completes.
+  await expect(documentOptions).toHaveCount(2);
+  const restoredId = await documentOptions.last().getAttribute('value');
+  await picker.selectOption(restoredId);
+  await expect(picker).toHaveValue(restoredId);
   await project.locator('summary').click();
   await expect(project.getByLabel('Project role')).toHaveValue('Maintainer');
   await expect(project.getByLabel('Demo / source URL')).toHaveValue('https://example.com/demo');
   await page.reload();
+  await expect(picker).toHaveValue(restoredId);
   await project.locator('summary').click();
   await expect(project.getByLabel('Technologies')).toHaveValue('PostgreSQL');
 });
