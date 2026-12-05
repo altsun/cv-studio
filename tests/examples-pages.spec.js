@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test';
+
+test('example library and detail pages expose previews and editor links', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/mau-cv/');
+  await expect(page.getByRole('heading', { name: 'Tạo CV theo ngành', exact: true })).toBeVisible();
+  await expect(page.locator('.example-card')).toHaveCount(3);
+  await expect(page.locator('.example-card').first().getByText('Nguyễn Minh Anh', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Xem mẫu →', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/mau-cv\/cong-nghe\/$/);
+  await expect(page.getByRole('heading', { name: 'Mẫu CV Công nghệ', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dùng mẫu này trong CV Studio', exact: true }))
+    .toHaveAttribute('href', '/?lang=vi&mau=cong-nghe');
+  await expect(page.locator('.site-footer')).toContainText('Dữ liệu CV được lưu trong trình duyệt');
+});
+
+test('example pages switch language and expose a compact mobile menu', async ({ page }) => {
+  await page.goto('/mau-cv/');
+  await page.locator('.static-mobile-menu summary').click();
+  await expect(page.locator('.static-menu-panel')).toContainText('Studio');
+  await page.locator('.static-menu-panel').getByText('English', { exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/mau-cv\/$/);
+  await expect(page.getByRole('heading', { name: 'Resume Examples by Industry', exact: true })).toBeVisible();
+});

@@ -3,6 +3,39 @@ import { examples } from './examples.js';
 
 const domain = 'https://cv-studio-phi.vercel.app';
 const assets = ['style.css', 'app.js', 'model.js', 'pdf-import.js', 'studio.js', 'translations.js', 'examples.js', 'og.png'];
+const accents = ['#214c92', '#a44d32', '#39705b'];
+const resumeName = 'Nguyễn Minh Anh';
+
+function examplePreview(content, template, accent, large = false) {
+  const experience = `<h3>${content.role}</h3><p>${content.organization} · 2022 – 2025</p><ul>${
+    content.body.split('\n').map(line => '<li>' + line.replace(/^-\s*/u, '') + '</li>').join('')
+  }</ul>`;
+  return `<div class="example-preview${large ? ' large' : ''}" data-template="${template}" style="--example-accent:${accent}">
+    <strong>${resumeName}</strong><span>${content.role}</span><small>Hà Nội · minh.anh@example.com</small>
+    <p>${content.summary}</p><section>${experience}</section>
+  </div>`;
+}
+
+function pageHeader({ lang, editor, library, alternate }) {
+  const english = lang === 'en';
+  return `<header class="bar">
+    <a class="brand" href="${editor}"><span aria-hidden="true">CV</span> CV Studio</a>
+    <nav class="site-nav" aria-label="${english ? 'Main navigation' : 'Điều hướng chính'}">
+      <a href="${editor}">Studio</a><a class="active" href="${library}" aria-current="page">${english ? 'Resume examples' : 'Mẫu theo ngành'}</a>
+    </nav>
+    <div class="bar-actions"><a class="language-switch" href="${alternate}" hreflang="${english ? 'vi' : 'en'}" lang="${english ? 'vi' : 'en'}">${english ? 'Tiếng Việt' : 'English'}</a></div>
+    <details class="static-mobile-menu">
+      <summary aria-label="${english ? 'Open menu' : 'Mở menu'}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+      <div class="static-menu-panel"><a href="${editor}">Studio</a><a href="${library}">${english ? 'Resume examples' : 'Mẫu theo ngành'}</a><a href="${alternate}" hreflang="${english ? 'vi' : 'en'}">${english ? 'Tiếng Việt' : 'English'}</a></div>
+    </details>
+  </header>`;
+}
+
+function pageFooter(lang) {
+  const english = lang === 'en';
+  return `<footer class="site-footer"><p>${english ? 'Resume data stays in your browser. Back up important work before switching devices.' : 'Dữ liệu CV được lưu trong trình duyệt của bạn. Hãy sao lưu trước khi đổi thiết bị.'}</p><span>CV Studio</span></footer>`;
+}
+
 const pages = ['vi', 'en'].flatMap(lang => {
   const english = lang === 'en';
   const library = english ? '/en/mau-cv/' : '/mau-cv/';
@@ -15,11 +48,18 @@ const pages = ['vi', 'en'].flatMap(lang => {
     const experience = english ? 'Experience' : 'Kinh nghiệm';
     const useSample = english ? 'Use this example in CV Studio' : 'Dùng mẫu này trong CV Studio';
     const allSamples = english ? 'See all examples' : 'Xem tất cả mẫu';
+    const index = examples.indexOf(example);
+    const preview = examplePreview(content, example.template, accents[index], true);
     return {
       lang, path: library + suffix, alternate: alternateLibrary + suffix, title, description: content.tips,
-      body: '<p>' + content.summary + '</p><section class="card"><h2>' + experience + '</h2><p><strong>' + content.role + '</strong> · ' + content.organization + '</p><ul>'
-        + content.body.split('\n').map(line => '<li>' + line.slice(2) + '</li>').join('')
-        + '</ul></section><p>' + content.tips + '</p><p><a href="' + editor + '&amp;mau=' + example.slug + '">' + useSample + '</a></p><p><a href="' + library + '">' + allSamples + '</a></p>',
+      body: `<div class="example-detail">${preview}<div class="example-copy">
+        <p class="eyebrow">${content.title}</p><h1>${title}</h1><p class="lead">${content.summary}</p>
+        <section class="card"><h2>${experience}</h2><p><strong>${content.role}</strong> · ${content.organization}</p><ul>${
+          content.body.split('\n').map(line => '<li>' + line.replace(/^-\s*/u, '') + '</li>').join('')
+        }</ul></section>
+        <aside class="example-tip"><strong>${english ? 'Writing tip' : 'Mẹo viết CV'}</strong><p>${content.tips}</p></aside>
+        <div class="example-actions"><a class="button-link primary" href="${editor}&amp;mau=${example.slug}">${useSample}</a><a href="${library}">${allSamples}</a></div>
+      </div></div>`,
     };
   });
   const intro = english ? 'Choose an example to see sample experience and open a copy in the editor.' : 'Chọn một mẫu để xem ví dụ kinh nghiệm và mở bản sao trong trình chỉnh sửa.';
@@ -28,9 +68,13 @@ const pages = ['vi', 'en'].flatMap(lang => {
     lang, path: library, alternate: alternateLibrary,
     title: english ? 'Resume Examples by Industry' : 'Tạo CV theo ngành với CV Studio',
     description: english ? 'Explore technology, marketing, and accounting resume examples. Edit an example and export it as an A4 PDF.' : 'Tham khảo mẫu CV công nghệ, marketing và kế toán. Chỉnh sửa mẫu rồi xuất PDF A4.',
-    body: '<p>' + intro + '</p><ul>'
-      + industry.map(page => '<li><a href="' + page.path + '">' + page.title + '</a></li>').join('')
-      + '</ul><p><a href="' + editor + '">' + openEditor + '</a></p>',
+    body: `<section class="library-intro"><div><p class="eyebrow">${english ? 'CV Studio examples' : 'Mẫu CV Studio'}</p><h1>${english ? 'Resume Examples by Industry' : 'Tạo CV theo ngành'}</h1><p class="lead">${intro}</p></div><a class="button-link primary" href="${editor}">${openEditor}</a></section>
+      <div class="example-grid">${examples.map((example, index) => {
+        const card = english ? example.en : example;
+        return `<article class="example-card">${examplePreview(card, example.template, accents[index])}
+          <div class="example-card-copy"><span class="tag">${card.title}</span><h2>${english ? card.title + ' Resume Example' : 'Mẫu CV ' + card.title}</h2><p>${card.summary}</p><a href="${library + example.slug + '/'}">${english ? 'View example' : 'Xem mẫu'} →</a></div>
+        </article>`;
+      }).join('')}</div>`,
   }, ...industry];
 });
 
@@ -54,7 +98,7 @@ await Promise.all([
   copyFile('node_modules/pdfjs-dist/build/pdf.min.mjs', 'dist/vendor/pdf.mjs'),
   copyFile('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'dist/vendor/pdf.worker.mjs'),
   copyFile('node_modules/pdfjs-dist/LICENSE', 'dist/vendor/LICENSE.txt'),
-  ...pages.map(async ({ lang, path, alternate, title, description, body }) => {
+  ...pages.map(async ({ lang, path, alternate, title, description, body, editor, library }) => {
     const otherLanguage = lang === 'en' ? 'vi' : 'en';
     const directory = 'dist' + path;
     await mkdir(directory, { recursive: true });
@@ -76,8 +120,9 @@ await Promise.all([
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar"><a class="brand" href="/?lang=${lang}"><span aria-hidden="true">CV</span> CV Studio</a><a href="${alternate}" hreflang="${otherLanguage}" lang="${otherLanguage}">${lang === 'en' ? 'Tiếng Việt' : 'English'}</a></header>
-<main class="landing"><h1>${title}</h1>${body}</main>
+${pageHeader({ lang, editor, library, alternate })}
+<main class="landing">${body}</main>
+${pageFooter(lang)}
 </body>
 </html>`);
   }),
