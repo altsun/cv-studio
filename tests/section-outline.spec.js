@@ -46,3 +46,42 @@ test('move uses a final position, keeps the section active, and supports undo an
   await page.reload();
   await expect(sections.nth(1)).toHaveText('Languages');
 });
+
+test('the move panel fits at 320px with long source and destination titles', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/?lang=en');
+  const longTitle = 'Specialization'.repeat(12);
+  const projects = page.locator('#editor-section-1');
+  await projects.locator('summary').click();
+  await projects.getByLabel('Section name').fill(longTitle);
+
+  for (const [source, position, destination] of [
+    ['Languages', 6, 1], // Long destination option.
+    [longTitle, 2, 5],  // Long source label.
+  ]) {
+    await page.getByRole('button', { name: 'Section outline' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Section outline' });
+    await dialog.getByRole('button', { name: `Move to… ${source} (${position})`, exact: true }).click();
+    const select = dialog.getByRole('combobox', { name: `New position for ${source}` });
+    await expect(select).toBeFocused();
+    await select.selectOption(String(destination));
+    const apply = dialog.getByRole('button', { name: 'Move section', exact: true });
+    await expect(apply).toBeEnabled();
+
+    const layout = await dialog.evaluate(element => ({
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      left: element.getBoundingClientRect().left,
+      right: element.getBoundingClientRect().right,
+      controls: [...element.querySelectorAll('.outline-move-panel, .outline-move-panel label, .outline-move-panel select, .outline-move-panel button')]
+        .map(control => ({ left: control.getBoundingClientRect().left, right: control.getBoundingClientRect().right })),
+    }));
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width);
+    for (const control of layout.controls) {
+      expect(control.left).toBeGreaterThanOrEqual(layout.left);
+      expect(control.right).toBeLessThanOrEqual(layout.right);
+    }
+    await dialog.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});
