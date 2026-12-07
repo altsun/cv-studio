@@ -278,3 +278,11 @@ footer{max-width:1480px;margin:auto;padding:16px clamp(16px,4vw,60px);display:fl
   .example-preview{height:280px}
   .site-footer{align-items:flex-start;flex-direction:column}
 }
+
+.section-nav #section-outline{position:sticky;left:0;z-index:1;background:var(--blue);color:white;border-color:var(--blue);min-height:36px}
+.outline-list{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+.outline-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px}
+.outline-row button{min-height:44px}
+.outline-row button:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.outline-row small{display:block}
+.outline-move-panel:not(:empty){display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}

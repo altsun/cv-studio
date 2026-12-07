@@ -3,7 +3,7 @@ import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumen
 import { extractPDFPage } from './pdf-import.js';
 import {
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
-  matchesLatestVersion, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
+  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -288,17 +288,22 @@ function renderSectionNavigation(cv) {
     ...cv.sections.map((section, index) => ['editor-section-' + index, section.title || 'Mục chưa đặt tên']),
     ['add-section', '+ Thêm mục'],
   ];
-  nav.replaceChildren(...items.map(([target, label]) => {
+  nav.replaceChildren(button('Mục lục', () => showSectionOutline(cv), true), ...items.map(([target, label]) => {
     const control = node('button', label);
     control.type = 'button';
     control.dataset.target = target;
     if (target === 'add-section') control.setAttribute('aria-label', translate('Đi tới thêm mục'));
     control.addEventListener('click', () => {
-      $(target)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      setActiveSection(target);
+      if (target.startsWith('editor-section-')) {
+        openEditorSection(Number(target.slice('editor-section-'.length)));
+      } else {
+        $(target)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        setActiveSection(target);
+      }
     });
     return control;
   }));
+  nav.firstElementChild.id = 'section-outline';
   setActiveSection('editor-manage');
   if (!sectionScrollBound) {
     sectionScrollBound = true;
@@ -307,8 +312,90 @@ function renderSectionNavigation(cv) {
   }
 }
 
+function openEditorSection(index) {
+  const id = 'editor-section-' + index;
+  const card = $(id);
+  if (!card) return;
+  card.open = true;
+  card.querySelector('summary')?.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'start', behavior: 'instant' });
+  setActiveSection(id);
+}
+
+function showSectionOutline(cv) {
+  const original = [...cv.sections];
+  const titles = original.map(section => section.title || translate('Mục chưa đặt tên'));
+  const list = node('ol', undefined, 'outline-list');
+  const empty = node('p', 'Không tìm thấy mục phù hợp.', 'muted');
+  empty.setAttribute('role', 'status');
+  const movePanel = node('div', undefined, 'outline-move-panel');
+  const search = node('input');
+  search.type = 'search';
+  const searchLabel = node('label', 'Tìm mục');
+  searchLabel.append(search);
+
+  const unchanged = () => active()?.draft === cv
+    && cv.sections.length === original.length
+    && cv.sections.every((section, index) => section === original[index]);
+
+  const showMove = from => {
+    const select = node('select');
+    const label = node('label', 'Vị trí mới cho');
+    label.append(document.createTextNode(' ' + titles[from]), select);
+    const current = new Option(translate('Chọn vị trí mới'), '');
+    current.disabled = true;
+    current.selected = true;
+    select.add(current);
+    for (let to = 0; to < original.length; to++) {
+      if (to === from) continue;
+      select.add(new Option(`${translate('Số thứ tự')} ${to + 1} · ${titles[to]}`, String(to)));
+    }
+    const apply = button('Chuyển mục', () => {
+      if (!unchanged() || select.value === '') return;
+      const to = Number(select.value);
+      const open = original.flatMap((_, index) => $('editor-section-' + index)?.open ? [index] : []);
+      const plan = planSectionMove(original.length, from, to, open);
+      if (!plan) return;
+      cv.sections = plan.order.map(index => original[index]);
+      $('dialog').close();
+      refreshEdit(plan.opened);
+      openEditorSection(to);
+    }, true);
+    apply.disabled = true;
+    select.addEventListener('change', () => { apply.disabled = select.value === ''; });
+    movePanel.replaceChildren(label, apply);
+    select.focus();
+  };
+
+  const renderRows = () => {
+    movePanel.replaceChildren();
+    const matches = matchingSectionIndices(titles, search.value);
+    empty.hidden = matches.length !== 0;
+    list.replaceChildren(...matches.map(index => {
+      const row = node('li', undefined, 'outline-row');
+      const jump = button('', () => {
+        if (!unchanged()) return;
+        $('dialog').close();
+        openEditorSection(index);
+      });
+      jump.textContent = `${index + 1}. ${titles[index]}`;
+      if (original[index].hidden) jump.append(node('small', 'Đã ẩn', 'muted'));
+      const move = button('Chuyển đến…', () => showMove(index));
+      move.setAttribute('aria-label', `${translate('Chuyển đến…')} ${titles[index]} (${index + 1})`);
+      move.disabled = original.length < 2;
+      row.append(jump, move);
+      return row;
+    }));
+  };
+  search.addEventListener('input', renderRows);
+  renderRows();
+  showDialog('Mục lục', searchLabel, movePanel, empty, list);
+  search.focus();
+}
+
+
 function setActiveSection(target) {
-  for (const control of $('section-nav').querySelectorAll('button')) {
+  for (const control of $('section-nav').querySelectorAll('button[data-target]')) {
     if (control.dataset.target === target) control.setAttribute('aria-current', 'true');
     else control.removeAttribute('aria-current');
   }
@@ -317,7 +404,7 @@ function setActiveSection(target) {
 function updateActiveSection() {
   const editorTop = $('editor-panel').getBoundingClientRect().top + $('section-nav').offsetHeight + 16;
   let active = 'editor-manage';
-  for (const control of $('section-nav').querySelectorAll('button')) {
+  for (const control of $('section-nav').querySelectorAll('button[data-target]')) {
     const target = $(control.dataset.target);
     if (target && target.getBoundingClientRect().top <= editorTop) active = control.dataset.target;
   }
