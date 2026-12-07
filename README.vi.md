@@ -7,6 +7,7 @@ CV Studio là ứng dụng web tạo và chỉnh sửa CV bằng tiếng Việt 
 ## Tính năng
 
 - Tạo CV từ mẫu theo ngành hoặc nhập từ PDF.
+- Dùng Mục lục để tìm mục hoặc chuyển mục thẳng đến vị trí mới.
 - Đổi bố cục, xem trước theo trang và xuất PDF A4.
 - Lưu, so sánh phiên bản, sao lưu và khôi phục dữ liệu.
 - Đối chiếu từ khóa với mô tả công việc và chia sẻ bản sao CV qua liên kết.

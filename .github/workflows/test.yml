@@ -13,5 +13,6 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm test
+      - run: node verification/section-outline/check-move-layout.mjs
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e

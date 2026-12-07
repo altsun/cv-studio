@@ -251,3 +251,20 @@ export function jobMatch(cv, description) {
   const missing = target.filter(word => !source.has(word));
   return { count: target.length, score: target.length ? Math.round((1 - missing.length / target.length) * 100) : 0, missing };
 }
+
+/** Plan one move to a final zero-based position. Open indices follow their sections. */
+export function planSectionMove(count, from, to, openSections = []) {
+  if (![count, from, to].every(Number.isSafeInteger) || count < 1
+      || from < 0 || to < 0 || from >= count || to >= count || from === to) return null;
+  const order = Array.from({ length: count }, (_, index) => index);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  const opened = new Set(openSections);
+  opened.add(from);
+  return { order, opened: order.flatMap((source, target) => opened.has(source) ? [target] : []) };
+}
+
+export function matchingSectionIndices(titles, query) {
+  const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').trim();
+  const needle = fold(query);
+  return titles.flatMap((title, index) => fold(title).includes(needle) ? [index] : []);
+}

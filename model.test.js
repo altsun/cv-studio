@@ -367,3 +367,19 @@ test('sharing previews the exact snapshot before creating a link and blocks orig
   assert.deepEqual(decodeSharedCV(link.hash), exact);
   assert.equal(doc.draft.name, 'Different draft');
 });
+
+test('outline search keeps separate positions for duplicate names and ignores accents', async () => {
+  const { matchingSectionIndices } = await import('./model.js');
+  const titles = ['Kinh nghiệm', 'Dự án', 'Dự án', 'Đào tạo'];
+  assert.deepEqual(matchingSectionIndices(titles, '  DU AN '), [1, 2]);
+  assert.deepEqual(matchingSectionIndices(titles, 'dao tao'), [3]);
+  assert.deepEqual(matchingSectionIndices(titles, 'zzz'), []);
+  assert.deepEqual(matchingSectionIndices(titles, ''), [0, 1, 2, 3]);
+});
+
+test('outline move targets final position without dropping other open sections', async () => {
+  const { planSectionMove } = await import('./model.js');
+  assert.deepEqual(planSectionMove(4, 0, 3, [1]), { order: [1, 2, 3, 0], opened: [0, 3] });
+  assert.deepEqual(planSectionMove(4, 3, 1, [1]), { order: [0, 3, 1, 2], opened: [1, 2] });
+  for (const to of [-1, 0, 1.5, 4, NaN]) assert.equal(planSectionMove(4, 0, to), null);
+});

@@ -9,6 +9,7 @@ CV Studio is a web app for creating and editing résumés in English or Vietname
 ## Features
 
 - Start from an industry-specific template or import a PDF.
+- Open the Section outline to find a section or move it directly to a new position.
 - Switch layouts, preview page breaks, and export an A4 PDF.
 - Save and compare versions, back up your data, and restore it later.
 - Check your résumé against keywords in a job description and share a copy via a link.

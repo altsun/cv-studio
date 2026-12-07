@@ -10,6 +10,14 @@ Thông tin|Details
 Tệp và phiên bản|File and versions
 Công cụ|Tools
 Các phần CV|Resume sections
+Mục lục|Section outline
+Tìm mục|Find a section
+Không tìm thấy mục phù hợp.|No matching sections.
+Chuyển đến…|Move to…
+Vị trí mới cho|New position for
+Chọn vị trí mới|Choose a new position
+Số thứ tự|Position
+Chuyển mục|Move section
 Bắt đầu với ba bước|Start in three steps
 Điền nội dung|Add content
 Thêm thông tin và kinh nghiệm của bạn.|Add your information and experience.
