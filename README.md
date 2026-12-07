@@ -28,7 +28,7 @@ The build output is in `dist/`. Serve that directory with a static HTTP server. 
 
 ## Résumé data
 
-Drafts and version history are stored in your browser. Use **Backup** to keep a copy or move your data to another browser. New share links contain only the visible editable résumé and its layout settings, excluding hidden or empty sections, the original PDF, and version history. Review the exact sharing scope before creating the link. Anyone with the link can read its contents; it is not encrypted. Previously created links still open, but may contain hidden information from the old format. Backup files still contain complete drafts and saved versions.
+Drafts and version history are stored in your browser. Use **Export this CV (JSON)** to move the open CV and its saved versions, or **Back up all** to copy the entire workspace. On the other device, use **Import file** and select the JSON; the app adds copies without overwriting existing CVs, even when their names match. This is manual transfer, not automatic sync. No account or server is required. JSON files are not encrypted and can include contact details, hidden sections and the original PDF; keep them private. New share links contain only the visible editable résumé and its layout settings, excluding hidden or empty sections, the original PDF, and version history. Review the exact sharing scope before creating the link. Anyone with the link can read its contents; it is not encrypted. Previously created links still open, but may contain hidden information from the old format. Backup files still contain complete drafts and saved versions.
 
 ## Contributing
 

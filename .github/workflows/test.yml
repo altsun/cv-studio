@@ -14,5 +14,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node verification/section-outline/check-move-layout.mjs
+      - run: node verification/json-transfer/check.mjs
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e

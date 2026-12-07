@@ -2,12 +2,13 @@ import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
 import { extractPDFPage } from './pdf-import.js';
 import {
+  BACKUP_FORMAT, BACKUP_MAX_BYTES, commitBackupImport, createBackupJSON, parseBackupJSON,
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
   matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
-const storageKey = 'cv-studio-v1';
+const storageKey = BACKUP_FORMAT;
 const sample = createDocument('CV của tôi');
 Object.assign(sample.draft, {
   name: 'Alex Nguyen', role: 'Software Engineer', contacts: 'Hà Nội • alex@example.com',
@@ -164,7 +165,7 @@ function renderEditor(openSections = []) {
   const onboarding = $('onboarding');
   onboarding.hidden = Boolean(doc);
   documents.replaceChildren(...state.documents.map(item => new Option(item.label || translate('CV chưa đặt tên'), item.id)));
-  for (const id of ['documents', 'duplicate', 'delete', 'backup', 'history', 'save', 'export', 'add-section', 'job', 'analyze', 'share']) {
+  for (const id of ['documents', 'duplicate', 'delete', 'backup', 'export-json', 'history', 'save', 'export', 'add-section', 'job', 'analyze', 'share']) {
     $(id).disabled = !doc;
   }
   const fields = $('fields');
@@ -859,7 +860,7 @@ addEventListener('keydown', event => {
 
 const actionLocations = {
   document: ['new', 'duplicate', 'delete'],
-  file: ['import', 'backup', 'save', 'history', 'export'],
+  file: ['import', 'export-json', 'backup', 'save', 'history', 'export'],
   tools: ['analyze', 'job', 'share', 'metrics'],
   edit: ['undo', 'redo'],
 };
@@ -903,6 +904,7 @@ function addActionIcons() {
     duplicate: ['M8 8h11v11H8z', 'M5 16H4V4h12v1'],
     delete: ['M4 7h16', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13'],
     import: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 20h16'],
+    'export-json': ['M6 3h8l4 4v14H6z', 'M12 8v8', 'M9 13l3 3 3-3'],
     backup: ['M4 4h16v6H4z', 'M6 10v10h12V10', 'M9 14h6'],
     save: ['M5 3h12l2 2v16H5z', 'M8 3v6h8V3', 'M8 15h8'],
     history: ['M4 12a8 8 0 1 0 2-5.3', 'M4 4v5h5', 'M12 8v5l3 2'],
@@ -1156,30 +1158,49 @@ $('add-section').onclick = () => {
   }
   showDialog('Chọn loại mục', choices);
 };
-$('backup').onclick = () => {
-  const blob = new Blob([JSON.stringify({ format: storageKey, version: 1, documents: state.documents }, null, 2)], { type: 'application/json' });
+function downloadBackup(scope) {
+  const json = createBackupJSON(state, scope);
+  if (!json) return;
+  const blob = new Blob([json], { type: 'application/json' });
+  if (blob.size > BACKUP_MAX_BYTES) {
+    const message = scope === 'all'
+      ? 'Bản sao lưu vượt 24 MB. Hãy thử xuất từng CV.'
+      : 'CV này vượt giới hạn 24 MB của tệp JSON.';
+    showDialog('Không thể xuất JSON', node('p', message));
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = node('a');
   link.href = url;
-  link.download = 'cv-studio-backup.json';
+  link.download = scope === 'all' ? 'cv-studio-backup.json' : 'cv-studio-cv.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+}
+
+$('backup').onclick = () => downloadBackup('all');
+$('export-json').onclick = () => downloadBackup('active');
 $('import').onclick = () => $('file').click();
 $('file').onchange = async event => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 24 * 1024 * 1024) throw new Error('Chọn tệp nhỏ hơn 24 MB.');
+    if (file.size > BACKUP_MAX_BYTES) throw new Error('Chọn tệp không quá 24 MB.');
     if (/\.json$/iu.test(file.name)) {
-      const backup = JSON.parse((await file.text()).replace(/^\uFEFF/u, ''));
-      if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
-      if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
-      const documents = backup.documents.map(doc => repairDocumentAppearance(createDocument(doc.label, doc.draft, doc.versions)));
-      state.documents.push(...documents);
-      state.active = documents[0].id;
-      refresh();
+      let raw;
+      try {
+        raw = parseBackupJSON(await file.text());
+      } catch (failure) {
+        if (failure instanceof SyntaxError) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
+        throw failure;
+      }
+      const documents = raw.map(doc => repairDocumentAppearance(createDocument(doc.label, doc.draft, doc.versions)));
+      const next = commitBackupImport(state, documents, persist);
+      if (!next) throw new Error('Không thể lưu bản nhập. Các CV hiện có không thay đổi.');
+      state = next;
+      checkpoint();
+      render();
+      status('Đã nhập thành bản sao. Các CV cũ được giữ nguyên.');
     } else {
       const isPDF = /\.pdf$/iu.test(file.name);
       status('Đang đọc tệp…');
@@ -1193,7 +1214,7 @@ $('file').onchange = async event => {
     }
   } catch (failure) {
     showDialog('Không thể nhập tệp', node('p', failure.message));
-    persist();
+    status(failure.message, true);
   }
 };
 

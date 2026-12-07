@@ -43,6 +43,17 @@ Tạo CV|New resume
 Nhân bản|Duplicate
 Nhập tệp|Import file
 Sao lưu|Back up
+Sao lưu tất cả|Back up all
+Xuất CV này (JSON)|Export this CV (JSON)
+CV lưu trong trình duyệt này. Tệp JSON không mã hóa; chỉ chia sẻ với người bạn tin tưởng.|Your CVs stay in this browser. JSON files are unencrypted; share them only with people you trust.
+Không thể xuất JSON|Could not export JSON
+Bản sao lưu vượt 24 MB. Hãy thử xuất từng CV.|This backup exceeds 24 MB. Try exporting each CV separately.
+CV này vượt giới hạn 24 MB của tệp JSON.|This CV exceeds the 24 MB JSON file limit.
+Chọn tệp không quá 24 MB.|Choose a file no larger than 24 MB.
+Phiên bản tệp sao lưu chưa được hỗ trợ.|This backup version is not supported.
+Tệp sao lưu CV Studio không hợp lệ.|This is not a valid CV Studio backup.
+Không thể lưu bản nhập. Các CV hiện có không thay đổi.|Could not save the import. Existing CVs were not changed.
+Đã nhập thành bản sao. Các CV cũ được giữ nguyên.|Imported as a copy. Existing CVs were kept.
 Xóa CV|Delete resume
 + Thêm mục|+ Add section
 Hoàn tác|Undo
