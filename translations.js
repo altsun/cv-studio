@@ -46,9 +46,7 @@ Sao lưu|Back up
 Sao lưu tất cả|Back up all
 Xuất CV này (JSON)|Export this CV (JSON)
 CV lưu trong trình duyệt này. Tệp JSON không mã hóa; chỉ chia sẻ với người bạn tin tưởng.|Your CVs stay in this browser. JSON files are unencrypted; share them only with people you trust.
-Không thể xuất JSON|Could not export JSON
-Bản sao lưu vượt 24 MB. Hãy thử xuất từng CV.|This backup exceeds 24 MB. Try exporting each CV separately.
-CV này vượt giới hạn 24 MB của tệp JSON.|This CV exceeds the 24 MB JSON file limit.
+Tệp khôi phục giữ đầy đủ dữ liệu nhưng vượt 24 MB và không thể nhập trực tiếp.|The recovery file preserves all selected data but exceeds 24 MB and cannot be imported directly.
 Chọn tệp không quá 24 MB.|Choose a file no larger than 24 MB.
 Phiên bản tệp sao lưu chưa được hỗ trợ.|This backup version is not supported.
 Tệp sao lưu CV Studio không hợp lệ.|This is not a valid CV Studio backup.

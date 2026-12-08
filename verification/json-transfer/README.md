@@ -26,3 +26,13 @@ writes. It does not verify browser quotas, file-picker behavior or access
 control. Browser tests separately cover a round trip between independent
 browser contexts at 320 px, version history, action spacing and simulated
 storage failure. JSON is unencrypted and is never uploaded by this flow.
+
+**Recovery size policy.** The verifier also checks both download scopes at six
+boundary and representative sizes, including exactly 24 MiB and one byte over.
+There must always be a download plan for serialized data. Above the limit it
+uses a recovery filename and flags that direct import is unavailable; the
+import size gate remains unchanged. Twelve cases passed and the blocked-export
+and cap-bypass negative controls were both rejected. The browser regression
+downloads a synthetic oversized live CV, verifies that the complete version
+note survives in the file, and confirms the import picker still rejects it.
+The size policy does not increase browser memory or storage capacity.

@@ -79,3 +79,35 @@ test('an import that cannot be stored leaves the current workspace untouched', a
   await expect(picker.locator('option')).toHaveCount(count);
   await expect(picker).toHaveValue(active);
 });
+
+test('an oversized live CV still downloads intact for recovery without lifting the import cap', async ({ page }) => {
+  const cap = 24 * 1024 * 1024;
+  await page.addInitScript(limit => {
+    const originalRead = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key !== 'cv-studio-v1') return originalRead.call(this, key);
+      const draft = { name: 'Recovery CV', role: '', summary: '', contacts: '', sections: [] };
+      return JSON.stringify({ active: 'recovery', documents: [{
+        id: 'recovery', label: 'Recovery CV', draft,
+        versions: [{ label: 'v1', date: '2026-01-01', note: 'x'.repeat(limit) + 'END', cv: draft }],
+      }] });
+    };
+  }, cap);
+  await page.goto('/?lang=en');
+  await expect(page.getByLabel('Full name')).toHaveValue('Recovery CV');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
+  expect(download.suggestedFilename()).toBe('cv-studio-backup-recovery.json');
+  await expect(page.locator('#status')).toContainText('cannot be imported directly');
+  const path = await download.path();
+  const bytes = await readFile(path);
+  expect(bytes.length).toBeGreaterThan(cap);
+  const { documents } = JSON.parse(bytes);
+  expect(documents).toHaveLength(1);
+  const version = documents[0].versions[0];
+  expect(version.note.length).toBe(cap + 3);
+  expect(version.note.slice(-3)).toBe('END');
+  await page.locator('#file').setInputFiles(path);
+  await expect(page.getByRole('dialog', { name: 'Could not import file' })).toContainText('no larger than 24 MB');
+  await expect(page.locator('#documents option')).toHaveCount(1);
+});

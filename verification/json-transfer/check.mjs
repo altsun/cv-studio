@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BACKUP_FORMAT, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON } from '../../model.js';
+import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload } from '../../model.js';
 
 const ids = ['a', 'b', 'c', 'd'];
 const cv = { ...emptyCV(), name: 'Linh Nguyễn' };
@@ -74,3 +74,26 @@ assert.throws(() => checkTransition((old, docs, write) => {
   return next;
 }, state, added, false), assert.AssertionError);
 console.log(`${exports} export states, ${imports} import transitions, two negative controls rejected.`);
+
+const sizes = [0, 1, BACKUP_MAX_BYTES - 1, BACKUP_MAX_BYTES, BACKUP_MAX_BYTES + 1, 2 * BACKUP_MAX_BYTES];
+function checkSizePolicy(download, accept, scope, bytes) {
+  const allowed = bytes <= 25165824;
+  assert.equal(accept(bytes), allowed);
+  const plan = download(scope, bytes);
+  assert.ok(plan, 'Every size retains a download path');
+  assert.equal(plan.recoveryOnly, !allowed);
+  const names = {
+    active: ['cv-studio-cv.json', 'cv-studio-cv-recovery.json'],
+    all: ['cv-studio-backup.json', 'cv-studio-backup-recovery.json'],
+  };
+  assert.equal(plan.filename, names[scope][Number(!allowed)]);
+}
+for (const scope of ['active', 'all']) {
+  for (const bytes of sizes) checkSizePolicy(planBackupDownload, canImportFileSize, scope, bytes);
+}
+assert.throws(() => checkSizePolicy((scope, bytes) =>
+  canImportFileSize(bytes) ? planBackupDownload(scope, bytes) : null,
+canImportFileSize, 'all', BACKUP_MAX_BYTES + 1), assert.AssertionError);
+assert.throws(() => checkSizePolicy(planBackupDownload, () => true,
+  'active', BACKUP_MAX_BYTES + 1), assert.AssertionError);
+console.log(`${2 * sizes.length} download policies, two size-policy negative controls rejected.`);

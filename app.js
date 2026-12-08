@@ -2,7 +2,7 @@ import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
 import { extractPDFPage } from './pdf-import.js';
 import {
-  BACKUP_FORMAT, BACKUP_MAX_BYTES, commitBackupImport, createBackupJSON, parseBackupJSON,
+  BACKUP_FORMAT, canImportFileSize, commitBackupImport, createBackupJSON, parseBackupJSON, planBackupDownload,
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
   matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
 } from './model.js';
@@ -1162,18 +1162,15 @@ function downloadBackup(scope) {
   const json = createBackupJSON(state, scope);
   if (!json) return;
   const blob = new Blob([json], { type: 'application/json' });
-  if (blob.size > BACKUP_MAX_BYTES) {
-    const message = scope === 'all'
-      ? 'Bản sao lưu vượt 24 MB. Hãy thử xuất từng CV.'
-      : 'CV này vượt giới hạn 24 MB của tệp JSON.';
-    showDialog('Không thể xuất JSON', node('p', message));
-    return;
-  }
+  const { filename, recoveryOnly } = planBackupDownload(scope, blob.size);
   const url = URL.createObjectURL(blob);
   const link = node('a');
   link.href = url;
-  link.download = scope === 'all' ? 'cv-studio-backup.json' : 'cv-studio-cv.json';
+  link.download = filename;
   link.click();
+  if (recoveryOnly) {
+    status('Tệp khôi phục giữ đầy đủ dữ liệu nhưng vượt 24 MB và không thể nhập trực tiếp.', true);
+  }
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -1185,7 +1182,7 @@ $('file').onchange = async event => {
   event.target.value = '';
   if (!file) return;
   try {
-    if (file.size > BACKUP_MAX_BYTES) throw new Error('Chọn tệp không quá 24 MB.');
+    if (!canImportFileSize(file.size)) throw new Error('Chọn tệp không quá 24 MB.');
     if (/\.json$/iu.test(file.name)) {
       let raw;
       try {

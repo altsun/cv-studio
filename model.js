@@ -143,6 +143,14 @@ export function createBackupJSON(state, scope) {
   return documents.length ? JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }) : null;
 }
 
+export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
+
+export function planBackupDownload(scope, bytes) {
+  const recoveryOnly = !canImportFileSize(bytes);
+  const name = scope === 'all' ? 'cv-studio-backup' : 'cv-studio-cv';
+  return { filename: name + (recoveryOnly ? '-recovery.json' : '.json'), recoveryOnly };
+}
+
 export function parseBackupJSON(text) {
   const backup = JSON.parse(text.replace(/^\uFEFF/u, ''));
   if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
