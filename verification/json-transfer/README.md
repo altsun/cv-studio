@@ -62,3 +62,22 @@ real workspace lock in a second tab, queues both a JSON import and a
 confirmed deletion, then checks pending state, unload cancellation and final
 status when the lock is released. Navigation prompts are best effort:
 browsers may suppress them, particularly on mobile or without interaction.
+
+### Queued undo/redo and deletion follow-up
+
+Run `node verification/json-transfer/check.mjs`. The final checker executes
+the production autosave, version-form and deletion handlers in a Node VM with
+a controlled storage/lock/DOM boundary. It exhausts 12 version-submit cases
+(live, removed, or same-ID replacement target × changed/unchanged version ×
+confirmation choice) and 6 save/delete cases (the same three target states ×
+both completion orders). It verifies that pending autosave clears old success;
+the obsolete form cannot mutate or close and keeps both entered fields; and a
+canceled deletion neither mutates nor silently retargets the workspace, with a
+notice that remains visible after autosave. All 18 cases pass. Mutating away
+each of the three safeguards is detected.
+
+The checker does not model all browser events, native dialogs, reload timing,
+or more than one save and one delete in this final section. Playwright tests
+hold a real Web Lock in another tab to check the redo/reload gap, deleted-form
+submission, and cancellation after undo. The earlier two-tab snapshot and
+pending-write models are unchanged.

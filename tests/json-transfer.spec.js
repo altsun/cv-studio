@@ -190,3 +190,59 @@ test('queued import and deletion show pending states and guard against leaving u
   await expect(pending).toBeHidden();
   expect(await protectedOnLeave()).toBe(false);
 });
+
+async function holdWorkspaceLock(page, context) {
+  const writer = await context.newPage();
+  await writer.goto(page.url());
+  await expect(writer.locator('#status')).toContainText('Saved at');
+  await writer.evaluate(() => new Promise(started => {
+    void navigator.locks.request('cv-studio-v1:write', () => new Promise(release => {
+      window.releaseWorkspaceLockForTest = release;
+      started();
+    }));
+  }));
+  return () => writer.evaluate(() => window.releaseWorkspaceLockForTest());
+}
+
+async function queueDeletion(page) {
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#delete').click();
+  await expect(page.locator('#workspace-pending')).toContainText('Waiting to delete the CV');
+}
+
+test('a version form targeting a deleted resume keeps its input and refuses submission', async ({ page, context }) => {
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  const release = await holdWorkspaceLock(page, context);
+  const dialog = page.getByRole('dialog', { name: 'Save version' });
+  try {
+    await queueDeletion(page);
+    await page.locator('#save').click();
+    await dialog.locator('input').first().fill('v9.0.0');
+    await dialog.locator('input').nth(1).fill('Preserve my note');
+  } finally { await release(); }
+  await expect(page.locator('#status')).toContainText('Resume deleted');
+  await dialog.getByRole('button', { name: 'Save version', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('target resume is no longer available');
+  await expect(dialog.locator('input').first()).toHaveValue('v9.0.0');
+  await expect(dialog.locator('input').nth(1)).toHaveValue('Preserve my note');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toEqual([]);
+});
+
+test('undo cancels a queued delete visibly even after autosave completes', async ({ page, context }) => {
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  await page.getByLabel('Full name').fill('An unsaved change to undo');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1'))
+    .documents[0].draft.name)).toBe('An unsaved change to undo');
+  const release = await holdWorkspaceLock(page, context);
+  try {
+    await queueDeletion(page);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  } finally { await release(); }
+  await expect(page.locator('#workspace-pending')).toBeHidden();
+  await expect(page.locator('#status')).toContainText('Saved at');
+  await expect(page.locator('#workspace-delete-notice')).toContainText('resume was not deleted');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toHaveLength(1);
+});

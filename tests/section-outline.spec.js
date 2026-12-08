@@ -24,7 +24,7 @@ for (const width of [320, 390, 414]) {
   });
 }
 
-test('move uses a final position, keeps the section active, and supports undo and redo', async ({ page }) => {
+test('move uses a final position, keeps the section active, and supports undo and redo', async ({ page, context }) => {
   await page.goto('/?lang=en');
   const sections = page.locator('#fields > details[id^="editor-section-"] > summary');
   await expect(sections.nth(5)).toHaveText('Languages');
@@ -41,8 +41,31 @@ test('move uses a final position, keeps the section active, and supports undo an
   await expect(sections.nth(1)).toBeFocused();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(sections.nth(5)).toHaveText('Languages');
-  await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await expect(sections.nth(1)).toHaveText('Languages');
+  const storedTitle = () => page.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem('cv-studio-v1'));
+    return value.documents.find(cv => cv.id === value.active).draft.sections[1].title;
+  });
+  await expect.poll(storedTitle).toBe('Projects');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  const writer = await context.newPage();
+  await writer.goto(page.url());
+  await expect(writer.locator('#status')).toContainText('Saved at');
+  await writer.evaluate(() => new Promise(started => {
+    void navigator.locks.request('cv-studio-v1:write', () => new Promise(release => {
+      window.releaseWorkspaceLockForTest = release;
+      started();
+    }));
+  }));
+  try {
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect(sections.nth(1)).toHaveText('Languages');
+    await expect(page.locator('#status')).not.toContainText('Saved at');
+    await expect(page.locator('#workspace-pending')).toContainText('Saving…');
+    expect(await storedTitle()).toBe('Projects');
+  } finally {
+    await writer.evaluate(() => window.releaseWorkspaceLockForTest());
+  }
+  await expect.poll(storedTitle).toBe('Languages');
   await expect(page.locator('#status')).toContainText('Saved at');
   await page.reload();
   await expect(sections.nth(1)).toHaveText('Languages');

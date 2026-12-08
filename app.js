@@ -167,6 +167,7 @@ let autosaveRequest = 0;
 async function persist() {
   const request = ++autosaveRequest;
   workspaceUnsaved = true;
+  status(''); // A previous success does not acknowledge this write.
   // Read the current in-memory state only when this tab holds the write lock.
   const outcome = await withWorkspaceLock('save', () => writeLocked(state));
   if (request === autosaveRequest) showSaveStatus(outcome);
@@ -1046,6 +1047,10 @@ function versionForm(title, onSave, target = active(), cv = target.draft) {
   form.append(label, noteLabel, error, save);
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (!state.documents.includes(target)) {
+      error.textContent = translate('CV đích không còn khả dụng. Nội dung đã nhập vẫn ở đây; hãy sao chép trước khi đóng.');
+      return;
+    }
     if (unchanged && !window.confirm('Nội dung giống phiên bản lưu gần nhất. Bạn có muốn tạo phiên bản mới không?')) {
       $('dialog').close();
       return;
@@ -1184,6 +1189,9 @@ $('duplicate').onclick = () => addDocument(createDocument((active().label || 'CV
 $('delete').onclick = async () => {
   const doc = active();
   if (!confirm('Xóa “' + (doc.label || 'CV chưa đặt tên') + '” và tất cả phiên bản đã lưu?')) return;
+  const notice = $('workspace-delete-notice');
+  notice.hidden = true;
+  notice.textContent = '';
   const outcome = await withWorkspaceLock('delete', () => {
     const index = state.documents.indexOf(doc);
     if (index < 0) return 'cancelled';
@@ -1200,7 +1208,10 @@ $('delete').onclick = async () => {
     return result;
   });
   if (outcome === 'saved') status('Đã xóa CV');
-  else if (outcome !== 'cancelled') showSaveStatus(outcome);
+  else if (outcome === 'cancelled') {
+    notice.textContent = translate('Chưa xóa CV vì danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.');
+    notice.hidden = false;
+  } else showSaveStatus(outcome);
 };
 $('history').onclick = () => showVersions();
 $('export').onclick = () => {

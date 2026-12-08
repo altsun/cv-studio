@@ -196,6 +196,8 @@ Mẫu theo ngành|Industry examples
 Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.|Autosave failed. Download a backup before closing the page.
 Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.|Another tab saved changes. Back up this tab before reloading to keep any unsaved edits.
 Đã xóa CV|Resume deleted
+Chưa xóa CV vì danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.|The resume was not deleted because the workspace changed. Confirm again to delete it.
+CV đích không còn khả dụng. Nội dung đã nhập vẫn ở đây; hãy sao chép trước khi đóng.|The target resume is no longer available. Your entries are still here; copy them before closing.
 Bản chỉnh sửa|Editable resume
 PDF gốc|Original PDF
 Tải PDF gốc|Download original PDF

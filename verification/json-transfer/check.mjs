@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
 import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload, workspaceWritePresentation, writeWorkspaceSnapshot } from '../../model.js';
 
 const ids = ['a', 'b', 'c', 'd'];
@@ -186,3 +188,95 @@ assert.throws(() => checkPending((queue, dirty) => ({
   ...workspaceWritePresentation(queue, dirty), warnBeforeUnload: queue.length > 0,
 }), [], true), assert.AssertionError);
 console.log(`${pendingCases} pending-write states, two guard/visibility negative controls rejected.`);
+
+// Run the app's actual handlers against controlled storage/DOM boundaries.
+// The scheduler below enumerates every release order within each finite case.
+const appSource = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+function sourceBetween(start, end) {
+  const a = appSource.indexOf(start);
+  const b = appSource.indexOf(end, a + start.length);
+  assert(a >= 0 && b > a, 'handler boundaries changed; update the verifier');
+  return appSource.slice(a, b);
+}
+const persistSource = sourceBetween('let autosaveRequest =', 'function status(');
+const versionSource = sourceBetween('function versionForm(', 'function showVersions(');
+const deleteSource = sourceBetween("$('delete').onclick =", "$('history').onclick");
+function mockNode() {
+  return { children: [], value: '', textContent: '', hidden: false,
+    setAttribute() {}, append(...children) { this.children.push(...children); },
+    addEventListener(_, handler) { this.submit = handler; }, focus() {},
+    close() { this.closed = true; } };
+}
+function harness(targetState, unchanged, confirmed) {
+  const target = { id: 'target', draft: {}, versions: [] };
+  const other = { id: 'other', draft: {}, versions: [] };
+  const current = targetState === 'same' ? target : targetState === 'replaced' ? structuredClone(target) : null;
+  const elements = new Map();
+  const queue = [];
+  const observed = { status: 'old success', saves: 0, writes: 0, confirmations: 0 };
+  const state = { documents: current ? [other, current] : [other], active: other.id };
+  const context = createContext({
+    state, $: id => {
+      if (!elements.has(id)) elements.set(id, mockNode());
+      return elements.get(id);
+    },
+    node: mockNode, translate: value => value, suggestVersion: () => 'v1',
+    confirm: () => confirmed, window: { confirm() { observed.confirmations++; return confirmed; } },
+    matchesLatestVersion: () => unchanged, saveVersion(doc) { observed.saves++; doc.versions.push('v2'); },
+    status: value => { observed.status = value; },
+    showSaveStatus: value => { observed.status = value; },
+    writeLocked: () => { observed.writes++; return 'saved'; },
+    checkpoint() {}, render() {}, active: () => target,
+    withWorkspaceLock: (_, action) => new Promise(resolve => queue.push(() => resolve(action()))),
+  });
+  return { target, current, context, observed, queue, elements };
+}
+function checkVersion(source, targetState, unchanged, confirmed) {
+  const h = harness(targetState, unchanged, confirmed);
+  const form = runInContext(source + '\nversionForm', h.context)('Save', () => {}, h.target);
+  const number = form.children[0].children[0];
+  const note = form.children[1].children[0];
+  number.value = 'v2'; note.value = 'keep this note';
+  form.submit({ preventDefault() {} });
+  if (targetState !== 'same') {
+    assert.equal(h.observed.confirmations, 0);
+    assert.equal(h.observed.saves, 0);
+    assert.equal(h.elements.get('dialog')?.closed, undefined);
+    assert.notEqual(form.children[2].textContent, '');
+    assert.deepEqual([number.value, note.value], ['v2', 'keep this note']);
+  } else {
+    assert.equal(h.observed.saves, Number(!unchanged || confirmed));
+    assert.equal(h.elements.get('dialog')?.closed, true);
+  }
+}
+async function checkHandlers(persist, remove, mode, releaseFirst) {
+  const h = harness(mode, false, true);
+  const save = runInContext(persist + '\npersist', h.context);
+  const del = runInContext(remove + "\n$('delete').onclick", h.context);
+  const removing = del();
+  const saving = save();
+  assert.equal(h.observed.status, '', 'a pending save must invalidate old success');
+  const completions = [removing, saving];
+  h.queue[releaseFirst]();
+  await completions[releaseFirst];
+  h.queue[1 - releaseFirst]();
+  await completions[1 - releaseFirst];
+  const notice = h.elements.get('workspace-delete-notice');
+  assert.equal(notice.hidden, mode === 'same');
+  assert.equal(h.observed.writes, mode === 'same' ? 2 : 1);
+  assert.equal(h.context.state.documents.includes(h.current), mode === 'replaced');
+}
+const targetStates = ['same', 'removed', 'replaced'];
+for (const mode of targetStates) {
+  for (const unchanged of [false, true]) {
+    for (const confirm of [false, true]) checkVersion(versionSource, mode, unchanged, confirm);
+  }
+  for (const first of [0, 1]) await checkHandlers(persistSource, deleteSource, mode, first);
+}
+assert.throws(() => checkVersion(versionSource.replace('!state.documents.includes(target)', 'false'),
+  'removed', false, true), assert.AssertionError);
+await assert.rejects(checkHandlers(persistSource.replace("status('');", ''), deleteSource, 'replaced', 0),
+  assert.AssertionError);
+await assert.rejects(checkHandlers(persistSource, deleteSource.replace('notice.hidden = false;', ''),
+  'replaced', 1), assert.AssertionError);
+console.log('18 bounded handler cases, three stale-save/orphan-form/silent-delete controls rejected.');
