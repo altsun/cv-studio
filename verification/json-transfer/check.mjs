@@ -280,3 +280,107 @@ await assert.rejects(checkHandlers(persistSource.replace("status('');", ''), del
 await assert.rejects(checkHandlers(persistSource, deleteSource.replace('notice.hidden = false;', ''),
   'replaced', 1), assert.AssertionError);
 console.log('18 bounded handler cases, three stale-save/orphan-form/silent-delete controls rejected.');
+
+
+const restoreSource = sourceBetween('function showVersions(', 'async function loadPDF(');
+const feedbackSource = sourceBetween('function showDialogError(', 'function showDialog(title');
+
+async function checkChangedDelete(remove, change) {
+  const h = harness('same', false, true);
+  const del = runInContext(remove + "\n$('delete').onclick", h.context);
+  const pending = del();
+  change?.(h.target);
+  h.queue[0]();
+  await pending;
+  assert.equal(h.context.state.documents.includes(h.target), Boolean(change));
+  assert.equal(h.elements.get('workspace-delete-notice').hidden, !change);
+  assert.equal(h.observed.writes, Number(!change));
+}
+const edits = [null, d => { d.label += ' edited'; }, d => { d.draft.name = 'edited'; },
+  d => { d.versions.push('edited'); }];
+for (const change of edits) await checkChangedDelete(deleteSource, change);
+await assert.rejects(checkChangedDelete(deleteSource.replace(' || JSON.stringify(doc) !== confirmedDocument', ''),
+  edits[3]), assert.AssertionError);
+
+function checkRestore(source, disposition, method, cleanDraft) {
+  const h = harness('same', false, true);
+  const archived = { label: 'v1', note: '', date: '2026-01-01', cv: { name: 'archived' } };
+  h.target.draft = cleanDraft ? structuredClone(archived.cv) : { name: 'live draft' };
+  h.target.versions = [archived];
+  const other = h.context.state.documents[0];
+  let current = h.target;
+  let content;
+  let feedback = false;
+  let refreshes = 0;
+  Object.assign(h.context, {
+    language: () => 'en', active: () => current, structuredClone,
+    button: (label, click) => ({ label, click }),
+    showDialog: (_, ...nodes) => { content = nodes; },
+    showDialogError: () => { feedback = true; },
+    refresh: () => { refreshes++; },
+  });
+  runInContext(versionSource + '\n' + source + '\nshowVersions()', h.context);
+  const restore = content[0].children.at(-1).children.find(item => item.label === 'Khôi phục');
+  if (disposition !== 'unchanged') current = other;
+  if (disposition === 'removed') h.context.state.documents = [other];
+  if (disposition === 'replaced') h.context.state.documents = [other, structuredClone(h.target)];
+  const before = JSON.stringify(h.target);
+  restore.click();
+  if (!cleanDraft) {
+    const form = content[0];
+    if (method === 'save') {
+      form.children[0].children[0].value = 'v2';
+      form.submit({ preventDefault() {} });
+    } else content[1].click();
+  }
+  const live = disposition === 'unchanged' || disposition === 'switched';
+  const saveOld = method === 'save' && !cleanDraft;
+  assert.equal(other.versions.length, 0, 'never save to another active CV');
+  assert.equal(h.target.versions.length, live && saveOld ? 2 : 1);
+  assert.equal(refreshes, Number(live));
+  assert.equal(h.elements.get('dialog')?.closed, live ? true : undefined);
+  if (live) assert.equal(h.target.draft.name, 'archived');
+  else {
+    assert.equal(JSON.stringify(h.target), before);
+    if (!saveOld) assert.equal(feedback, true);
+  }
+}
+for (const disposition of ['unchanged', 'switched', 'removed', 'replaced']) {
+  for (const method of ['save', 'direct']) {
+    for (const clean of [true, false]) checkRestore(restoreSource, disposition, method, clean);
+  }
+}
+assert.throws(() => checkRestore(restoreSource.replace("'Lưu bản nháp rồi khôi phục', restore, doc",
+  "'Lưu bản nháp rồi khôi phục', restore"), 'switched', 'save', false), assert.AssertionError);
+assert.throws(() => checkRestore(restoreSource.replace('!state.documents.includes(doc)', 'false'),
+  'removed', 'direct', false), assert.AssertionError);
+
+function checkFeedback(source, open, existing) {
+  const body = mockNode();
+  const field = { value: 'in-progress form input' };
+  body.append(field);
+  const modal = { open };
+  const error = existing ? mockNode() : null;
+  if (error) body.append(error);
+  let opened = 0;
+  let statusText;
+  const ctx = createContext({
+    $: id => ({ dialog: modal, 'dialog-body': body, 'dialog-feedback': error })[id],
+    translate: s => s, node: mockNode,
+    status: s => { statusText = s; },
+    showDialog: () => { opened++; body.children.length = 0; },
+  });
+  runInContext(source + "\nreportImportFailure('import failed')", ctx);
+  assert.equal(statusText, 'import failed');
+  assert.equal(opened, Number(!open));
+  if (open) {
+    assert.equal(body.children[0], field);
+    assert.equal(field.value, 'in-progress form input');
+    assert.equal(body.children.length, 2);
+    assert.equal(body.children[1].textContent, 'import failed');
+  }
+}
+for (const open of [true, false]) for (const existing of [true, false]) checkFeedback(feedbackSource, open, existing);
+assert.throws(() => checkFeedback(feedbackSource.replace("if ($('dialog').open)", "if (false)"),
+  true, false), assert.AssertionError);
+console.log('24 additional bounded delete/history/feedback cases; four mutation controls rejected.');

@@ -804,6 +804,24 @@ function addDocument(doc) {
   refresh();
 }
 
+function showDialogError(message) {
+  const body = $('dialog-body');
+  let error = $('dialog-feedback');
+  if (!error) {
+    error = node('p', '', 'error');
+    error.id = 'dialog-feedback';
+    error.setAttribute('role', 'alert');
+    body.append(error);
+  }
+  error.textContent = translate(message);
+}
+
+function reportImportFailure(message) {
+  if ($('dialog').open) showDialogError(message);
+  else showDialog('Không thể nhập tệp', node('p', message));
+  status(message, true);
+}
+
 function showDialog(title, ...content) {
   const dialog = $('dialog');
   const wide = ['So sánh với bản nháp', 'Rà soát CV nhập', 'Lịch sử phiên bản', 'Xuất PDF', 'Xem trước phạm vi chia sẻ'];
@@ -1084,6 +1102,10 @@ function showVersions(print = false) {
       }));
     }), button('So sánh', () => showDialog('So sánh với bản nháp', compareCV(version.cv, doc.draft), button('Về lịch sử', () => showVersions()))), button('Khôi phục', () => {
       const restore = () => {
+        if (!state.documents.includes(doc)) {
+          showDialogError('Không thể khôi phục vì CV đích không còn khả dụng.');
+          return;
+        }
         doc.draft = structuredClone(version.cv);
         $('dialog').close();
         refresh();
@@ -1091,7 +1113,7 @@ function showVersions(print = false) {
       const current = JSON.stringify(doc.draft);
       if (doc.versions.some(saved => JSON.stringify(saved.cv) === current)) restore();
       else showDialog('Bản nháp có thay đổi',
-        versionForm('Lưu bản nháp rồi khôi phục', restore),
+        versionForm('Lưu bản nháp rồi khôi phục', restore, doc),
         button('Khôi phục ngay', restore));
     }));
     actions.append(button('Xuất PDF', () => exportPDF(version.cv)));
@@ -1189,12 +1211,13 @@ $('duplicate').onclick = () => addDocument(createDocument((active().label || 'CV
 $('delete').onclick = async () => {
   const doc = active();
   if (!confirm('Xóa “' + (doc.label || 'CV chưa đặt tên') + '” và tất cả phiên bản đã lưu?')) return;
+  const confirmedDocument = JSON.stringify(doc);
   const notice = $('workspace-delete-notice');
   notice.hidden = true;
   notice.textContent = '';
   const outcome = await withWorkspaceLock('delete', () => {
     const index = state.documents.indexOf(doc);
-    if (index < 0) return 'cancelled';
+    if (index < 0 || JSON.stringify(doc) !== confirmedDocument) return 'cancelled';
     const documents = state.documents.filter(item => item !== doc);
     const next = { documents, active: active() === doc
       ? (documents[index] ?? documents[index - 1])?.id ?? null : state.active };
@@ -1209,7 +1232,7 @@ $('delete').onclick = async () => {
   });
   if (outcome === 'saved') status('Đã xóa CV');
   else if (outcome === 'cancelled') {
-    notice.textContent = translate('Chưa xóa CV vì danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.');
+    notice.textContent = translate('Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.');
     notice.hidden = false;
   } else showSaveStatus(outcome);
 };
@@ -1295,8 +1318,7 @@ $('file').onchange = async event => {
       status('Đã đọc tệp. Nội dung sẵn sàng để rà soát.');
     }
   } catch (failure) {
-    showDialog('Không thể nhập tệp', node('p', failure.message));
-    status(failure.message, true);
+    reportImportFailure(failure.message);
   }
 };
 

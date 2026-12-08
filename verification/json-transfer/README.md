@@ -81,3 +81,22 @@ or more than one save and one delete in this final section. Playwright tests
 hold a real Web Lock in another tab to check the redo/reload gap, deleted-form
 submission, and cancellation after undo. The earlier two-tab snapshot and
 pending-write models are unchanged.
+
+
+### History targets and modal-safe failure
+
+Run `node verification/json-transfer/check.mjs`. The checker exercises the
+production handlers in a bounded VM model: four ways the confirmed CV content
+can change before delete (unchanged, label, draft, or history); sixteen history
+cases (four target dispositions × two actions × clean/dirty draft); and four
+import-feedback cases (modal open/closed × notice present/absent). The checked
+properties are that deletion cannot remove newly added content, an absent
+target cannot be restored, a change of selection never moves a new version to
+another CV, and rejection does not replace existing modal controls. Four
+negative controls remove individual safeguards and must fail. The checker
+passes all 24 cases and rejects all four negative controls.
+
+The model substitutes storage and DOM primitives and doesn't prove browser
+focus, layout, or multiple simultaneous imports. The two-tab browser tests
+exercise both the pending Web Lock and release paths with real browser
+storage.

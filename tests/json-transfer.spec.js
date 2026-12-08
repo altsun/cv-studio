@@ -246,3 +246,102 @@ test('undo cancels a queued delete visibly even after autosave completes', async
   await expect(page.locator('#workspace-delete-notice')).toContainText('resume was not deleted');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toHaveLength(1);
 });
+
+
+const storedCVs = page => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents);
+
+async function openHistory(page) {
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.locator('#history').click();
+  return page.getByRole('dialog', { name: 'Version history' });
+}
+
+async function addResumeFixture(page, name) {
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  await page.locator('#file').setInputFiles(input([document(name)]));
+  await expect(page.locator('#status')).toContainText('Imported as a copy');
+  await expect(page.locator('#documents option:checked')).toHaveText(name);
+}
+
+test('queued delete cannot remove a version saved after confirmation', async ({ page, context }) => {
+  await addResumeFixture(page, 'Keep new version');
+  const release = await holdWorkspaceLock(page, context);
+  try {
+    await queueDeletion(page);
+    await page.locator('#save').click();
+    const dialog = page.getByRole('dialog', { name: 'Save version' });
+    await dialog.locator('input').first().fill('v2');
+    await dialog.locator('input').nth(1).fill('New history survives');
+    await dialog.getByRole('button', { name: 'Save version', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  } finally { await release(); }
+  await expect(page.locator('#workspace-delete-notice')).toContainText('resume was not deleted');
+  await expect.poll(async () => (await storedCVs(page)).find(x => x.label === 'Keep new version')?.versions
+    .some(v => v.note === 'New history survives')).toBe(true);
+});
+
+test('a rejected queued import keeps the live version form and its fields', async ({ page, context }) => {
+  await addResumeFixture(page, 'Keep my form');
+  const release = await holdWorkspaceLock(page, context);
+  const dialog = page.getByRole('dialog', { name: 'Save version' });
+  try {
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'cv-studio-v1') throw new DOMException('Fixture storage full', 'QuotaExceededError');
+        return set.call(this, key, value);
+      };
+    });
+    await page.locator('#file').setInputFiles(input([document('Rejected import')]));
+    await expect(page.locator('#workspace-pending')).toContainText('Waiting to save the imported CV');
+    await page.locator('#save').click();
+    await dialog.locator('input').first().fill('v2');
+    await dialog.locator('input').nth(1).fill('Still in the form');
+  } finally { await release(); }
+  await expect(dialog.locator('#dialog-feedback')).toContainText('Existing CVs were not changed.');
+  await expect(dialog.locator('input').first()).toHaveValue('v2');
+  await expect(dialog.locator('input').nth(1)).toHaveValue('Still in the form');
+  expect((await storedCVs(page)).some(x => x.label === 'Rejected import')).toBe(false);
+});
+
+test('restore now refuses a deleted target without dismissing the prompt', async ({ page, context }) => {
+  await addResumeFixture(page, 'Gone before restore');
+  const release = await holdWorkspaceLock(page, context);
+  const prompt = page.getByRole('dialog', { name: 'Unsaved draft changes' });
+  try {
+    await queueDeletion(page);
+    const history = await openHistory(page);
+    await history.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(prompt).toBeVisible();
+  } finally { await release(); }
+  await expect(page.locator('#status')).toContainText('Resume deleted');
+  await prompt.getByRole('button', { name: 'Restore now' }).click();
+  await expect(prompt.locator('#dialog-feedback')).toContainText('target resume is no longer available');
+  expect((await storedCVs(page)).some(x => x.label === 'Gone before restore')).toBe(false);
+});
+
+test('save and restore stays on the history document after another import changes focus', async ({ page, context }) => {
+  await addResumeFixture(page, 'History A');
+  const release = await holdWorkspaceLock(page, context);
+  let history;
+  try {
+    await page.locator('#file').setInputFiles(input([document('Import B')]));
+    await expect(page.locator('#workspace-pending')).toContainText('Waiting to save the imported CV');
+    history = await openHistory(page);
+    await expect(history).toBeVisible();
+  } finally { await release(); }
+  await expect(page.locator('#documents option:checked')).toHaveText('Import B');
+  await history.getByRole('button', { name: 'Restore', exact: true }).click();
+  const prompt = page.getByRole('dialog', { name: 'Unsaved draft changes' });
+  await prompt.locator('input').first().fill('v2');
+  await prompt.locator('input').nth(1).fill('Belongs only to A');
+  await prompt.getByRole('button', { name: 'Save draft as a version and restore' }).click();
+  await expect.poll(async () => {
+    const docs = await storedCVs(page);
+    const a = docs.find(x => x.label === 'History A');
+    const b = docs.find(x => x.label === 'Import B');
+    return [a.draft.name, a.versions.some(v => v.note === 'Belongs only to A'),
+      b.draft.name, b.versions.some(v => v.note === 'Belongs only to A')];
+  }).toEqual(['History A v1', true, 'Import B', false]);
+});
