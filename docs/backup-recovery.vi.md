@@ -46,3 +46,13 @@ thấp hơn 24 MiB và nhiều tệp nhỏ cộng lại vẫn có thể vượt 
 CV đang có để giải phóng chỗ trước khi kiểm tra bản sao lưu. Nếu trình duyệt
 không lưu được, giữ cả backup gốc và tệp đã chia. Công cụ xử lý backup trong
 RAM; chọn máy còn đủ bộ nhớ và dung lượng đĩa.
+
+### Tiếp tục sau khi nhập lỗi
+
+Nhập từng tệp một. Dùng manifest làm danh sách kiểm tra: chỉ đánh dấu một tệp
+sau khi thấy các bản sao trong danh sách CV và xác nhận chúng vẫn còn sau khi
+tải lại trang. Nếu tệp sau bị lỗi, các bản sao đã lưu trước đó vẫn còn. Chỉ
+tiếp tục từ tệp đầu tiên chưa xác nhận **sau khi kiểm tra rằng nó chưa được lưu**.
+Ứng dụng không theo dõi tệp nào đã nhập: nhập lại tệp đã lưu sẽ tạo bản trùng.
+Nếu không chắc tệp đã lưu hay chưa, hãy dừng và đối chiếu danh sách CV với
+manifest và backup gốc thay vì nhập lại từ đầu.

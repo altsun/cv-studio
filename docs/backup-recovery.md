@@ -50,3 +50,13 @@ eligible files may exceed it together. Don't remove existing CVs to free space
 without making and checking a backup. If the browser rejects a save, keep the
 original and split files. The CLI processes the backup in memory; use a machine
 with enough free memory and disk space.
+
+### Resume after a failed import
+
+Import one file at a time. Use the manifest as a checklist and mark each file
+only after confirming that its copies appear in the CV list and still appear
+after a reload. If a later file fails, previously saved copies remain. Resume
+from the first unconfirmed file **only after checking that it did not save**.
+The app does not track which parts were imported: replaying a saved file
+creates duplicates. If you cannot tell whether a file saved, stop and compare
+the workspace with the manifest and source rather than replaying the set.

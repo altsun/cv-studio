@@ -157,7 +157,14 @@ contract, OS permission enforcement, crashes, actual PDF rendering, browser
 storage capacity or interrupted imports.
 
 The PR branch `fix/offline-cv-backup-recovery` has an exact-branch Vercel
-preview opt-out to keep this work offline. The verifier checks the full
-unchanged build config and previous branch rule, rejecting a missing PR
-opt-out or a disabled production branch. This static check does not call
-Vercel or exercise its hosted deployment system.
+preview opt-out. The verifier checks the branch opt-out and rejects explicit
+main or wildcard disables, without pinning build settings or unrelated branch
+entries. It neither contacts Vercel nor acts as a deployment gate.
+
+The same command checks **54** bounded single-writer import observations:
+three starting counts, three part sizes, three commit states, and both
+success-text states. The browser regression waits for the exact persisted
+count per part before reloading. The status-only mutant is rejected because
+a previous success message can remain after a later import starts or fails.
+This check does not model another writer changing the count or actual browser
+scheduling.

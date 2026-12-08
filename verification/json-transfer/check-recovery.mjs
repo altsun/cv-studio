@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BACKUP_FORMAT, createBackupJSON, emptyCV, parseBackupJSON } from '../../model.js';
 import { planRecovery } from '../../tools/backup-recovery.mjs';
+import { partCommitted } from '../../tests/recovery-observation.mjs';
 
 const cv = i => ({
   ...emptyCV(), name: 'CV giả',
@@ -88,22 +89,50 @@ export function verifyRecovery() {
   return { cases, negativeControls: mutants.length };
 }
 
+export function verifyPartObservation() {
+  const check = observed => {
+    let cases = 0;
+    for (const priorCount of [1, 2, 3]) {
+      for (const partSize of [1, 2, 3]) {
+        for (const phase of ['pending', 'failed', 'committed']) {
+          for (const successText of [false, true]) {
+            const expectedCount = priorCount + partSize;
+            const actual = observed(
+              phase === 'committed' ? expectedCount : priorCount, expectedCount, successText,
+            );
+            assert.equal(actual, phase === 'committed');
+            cases++;
+          }
+        }
+      }
+    }
+    return cases;
+  };
+  assert.throws(() => check((_count, _expected, successText) => successText), { name: 'AssertionError' });
+  return check(partCommitted);
+}
+
 export function verifyRecoveryPreviewGuard() {
   const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
-  const check = candidate => assert.deepEqual(candidate, {
-    framework: null,
-    buildCommand: 'npm run build',
-    outputDirectory: 'dist',
-    git: { deploymentEnabled: {
-      'fix/share-visible-cv-20261125': false,
-      'fix/offline-cv-backup-recovery': false,
-    } },
-  });
+  const branch = 'fix/offline-cv-backup-recovery';
+  const check = candidate => {
+    const branches = candidate.git?.deploymentEnabled;
+    assert.equal(branches?.[branch], false);
+    assert(branches.main === undefined || branches.main === true);
+    assert(branches['*'] === undefined || branches['*'] === true);
+  };
   check(config);
   const deploy = structuredClone(config);
-  delete deploy.git.deploymentEnabled['fix/offline-cv-backup-recovery'];
+  delete deploy.git.deploymentEnabled[branch];
   assert.throws(() => check(deploy), { name: 'AssertionError' });
-  const production = structuredClone(config);
-  production.git.deploymentEnabled.main = false;
-  assert.throws(() => check(production), { name: 'AssertionError' });
+  for (const key of ['main', '*']) {
+    const disabled = structuredClone(config);
+    disabled.git.deploymentEnabled[key] = false;
+    assert.throws(() => check(disabled), { name: 'AssertionError' });
+  }
+  const unrelated = structuredClone(config);
+  unrelated.buildCommand = 'npm run other-build';
+  unrelated.git.deploymentEnabled['unrelated-preview-branch'] = false;
+  check(unrelated);
+
 }
