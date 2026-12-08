@@ -21,8 +21,7 @@ using ordered suffix/prefix checks and independent collision detection. All
 existing documents and publication after a failed write were both rejected.
 
 **Limits.** The model assumes already-normalized incoming documents, a valid
-existing workspace, one serialized storage write, and no concurrent-tab
-writes. It does not verify browser quotas, file-picker behavior or access
+existing workspace, one serialized storage write. Cross-tab scheduling is verified separately below. It does not verify browser quotas, file-picker behavior or access
 control. Browser tests separately cover a round trip between independent
 browser contexts at 320 px, version history, action spacing and simulated
 storage failure. JSON is unencrypted and is never uploaded by this flow.
@@ -36,3 +35,19 @@ and cap-bypass negative controls were both rejected. The browser regression
 downloads a synthetic oversized live CV, verifies that the complete version
 note survives in the file, and confirms the import picker still rejects it.
 The size policy does not increase browser memory or storage capacity.
+
+**Two tabs.** The editor acquires a single exclusive same-origin [Web Lock](https://www.w3.org/TR/web-locks/)
+for workspace writes, then compares the exact persisted string to the tab's
+last successfully loaded/written snapshot. All normal autosaves, JSON imports,
+and deletes use that boundary. A failed comparison must not write or advance
+the tab's snapshot; unsaved edits remain available in a JSON backup. The
+model passes 2,772 interleavings with zero or one simulated storage failure.
+It rejects both an unconditional write and a write using a stale read taken
+outside the lock. The browser regression uses two pages in one context and
+exercises both a stale JSON import and a stale edit, then retries after reload.
+
+The model assumes participating tabs use the same origin and lock, and only
+one callback is inside the lock at a time. It does not protect against old
+app versions that do not take the lock. Users should reload old tabs when
+upgrading. Browsers without Web Locks cannot persist workspace changes;
+the in-memory editor and JSON export still work.

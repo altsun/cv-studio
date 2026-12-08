@@ -111,3 +111,46 @@ test('an oversized live CV still downloads intact for recovery without lifting t
   await expect(page.getByRole('dialog', { name: 'Could not import file' })).toContainText('no larger than 24 MB');
   await expect(page.locator('#documents option')).toHaveCount(1);
 });
+
+test('two tabs cannot overwrite an imported copy or lose pending edits from the stale tab', async ({ page, context }) => {
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  const stale = await context.newPage();
+  await stale.goto(page.url());
+  await expect(stale.locator('#status')).toContainText('Saved at');
+
+  // A stores its copy, then B imports on the same origin from its older snapshot.
+  await page.locator('#file').setInputFiles(input([document('First import')]));
+  await expect(page.locator('#status')).toContainText('Imported as a copy');
+  await stale.locator('#file').setInputFiles(input([document('Second import')]));
+  const conflict = stale.getByRole('dialog', { name: 'Could not import file' });
+  await expect(conflict).toContainText('Another tab saved changes');
+  await conflict.getByRole('button', { name: 'Close', exact: true }).click();
+
+  // An ordinary autosave from B must not erase A's import either.
+  await stale.getByLabel('Full name').fill('Unsaved edit from stale tab');
+  await expect(stale.locator('#status')).toContainText('Another tab saved changes');
+  await stale.getByRole('button', { name: 'Open menu' }).click();
+  const [backup] = await Promise.all([stale.waitForEvent('download'), stale.locator('#backup').click()]);
+  const copy = JSON.parse(await readFile(await backup.path()));
+  expect(copy.documents[0].draft.name).toBe('Unsaved edit from stale tab');
+  stale.once('dialog', dialog => dialog.accept());
+  await stale.reload();
+  await expect(stale.locator('#documents option:checked')).toHaveText('First import');
+  await expect(stale.locator('#documents option')).toHaveCount(2);
+  await stale.locator('#file').setInputFiles(input([document('Second import')]));
+  await expect(stale.locator('#status')).toContainText('Imported as a copy');
+  await expect(stale.locator('#documents option')).toHaveCount(3);
+});
+
+test('a browser without workspace locks never falls back to unsafe autosave', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Autosave failed');
+  await page.getByLabel('Full name').fill('Still editable');
+  await expect(page.getByLabel('Full name')).toHaveValue('Still editable');
+  expect(await page.evaluate(() => localStorage.getItem('cv-studio-v1'))).toBeNull();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-json').click()]);
+  expect(JSON.parse(await readFile(await download.path())).documents[0].draft.name).toBe('Still editable');
+});

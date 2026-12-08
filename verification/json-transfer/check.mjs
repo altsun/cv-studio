@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload } from '../../model.js';
+import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload, writeWorkspaceSnapshot } from '../../model.js';
 
 const ids = ['a', 'b', 'c', 'd'];
 const cv = { ...emptyCV(), name: 'Linh Nguyễn' };
@@ -97,3 +97,68 @@ canImportFileSize, 'all', BACKUP_MAX_BYTES + 1), assert.AssertionError);
 assert.throws(() => checkSizePolicy(planBackupDownload, () => true,
   'active', BACKUP_MAX_BYTES + 1), assert.AssertionError);
 console.log(`${2 * sizes.length} download policies, two size-policy negative controls rejected.`);
+
+// Enumerate both tabs' reload/save orders, with each save representing an
+// autosave, a JSON import, or a deletion of a whole-workspace snapshot.
+function interleave(a, b) {
+  if (!a.length || !b.length) return [[...a, ...b]];
+  return [...interleave(a.slice(1), b).map(rest => [a[0], ...rest]),
+    ...interleave(a, b.slice(1)).map(rest => [b[0], ...rest])];
+}
+const steps = tab => ['load', 'first', 'second', 'reload', 'third'].map(action => ({ tab, action }));
+function checkWrites(write, schedule, fails) {
+  const seen = [undefined, undefined];
+  let value = null;
+  let changes = 0;
+  let fail;
+  const storage = {
+    getItem: () => value,
+    setItem(_, next) {
+      if (fail) throw new Error('Fixture write failure');
+      value = next;
+      changes++;
+    },
+  };
+  for (const [index, { tab, action }] of schedule.entries()) {
+    if (action === 'load' || action === 'reload') {
+      seen[tab] = value;
+      continue;
+    }
+    fail = fails === index;
+    const previous = value;
+    const oldWrites = changes;
+    const expected = seen[tab];
+    const next = JSON.stringify({ tab, action });
+    const result = write(storage, BACKUP_FORMAT, expected, next);
+    if (expected !== previous || fail) {
+      assert.equal(result, expected !== previous ? 'conflict' : 'unavailable');
+      assert.equal(value, previous);
+      assert.equal(changes, oldWrites);
+    } else {
+      assert.equal(result, 'saved');
+      assert.equal(value, next);
+      assert.equal(changes, oldWrites + 1);
+      seen[tab] = next;
+    }
+  }
+}
+
+let workspaceTraces = 0;
+for (const schedule of interleave(steps(0), steps(1))) {
+  for (let failure = -1; failure < schedule.length; failure++) {
+    checkWrites(writeWorkspaceSnapshot, schedule, failure);
+    workspaceTraces++;
+  }
+}
+const stale = [
+  { tab: 0, action: 'load' }, { tab: 1, action: 'load' },
+  { tab: 0, action: 'first' }, { tab: 1, action: 'first' },
+];
+assert.throws(() => checkWrites((storage, key, _expected, next) => {
+  storage.setItem(key, next);
+  return 'saved';
+}, stale, -1), assert.AssertionError);
+assert.throws(() => checkWrites((storage, key, expected, next) =>
+  writeWorkspaceSnapshot({ ...storage, getItem: () => expected }, key, expected, next),
+stale, -1), assert.AssertionError);
+console.log(`${workspaceTraces} serialized two-tab traces, two stale-write negative controls rejected.`);

@@ -43,6 +43,7 @@ test('move uses a final position, keeps the section active, and supports undo an
   await expect(sections.nth(5)).toHaveText('Languages');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(sections.nth(1)).toHaveText('Languages');
+  await expect(page.locator('#status')).toContainText('Saved at');
   await page.reload();
   await expect(sections.nth(1)).toHaveText('Languages');
 });

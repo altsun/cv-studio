@@ -190,7 +190,9 @@ Trình duyệt không cho phép lưu số liệu.|This browser does not allow sa
 Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.|Your resumes are stored in this browser. Back them up as JSON before clearing site data or switching devices.
 Mẫu theo ngành|Industry examples
 Đã lưu lúc|Saved at
+Đang lưu…|Saving…
 Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.|Autosave failed. Download a backup before closing the page.
+Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.|Another tab saved changes. Back up this tab before reloading to keep any unsaved edits.
 Đã xóa CV|Resume deleted
 Bản chỉnh sửa|Editable resume
 PDF gốc|Original PDF
