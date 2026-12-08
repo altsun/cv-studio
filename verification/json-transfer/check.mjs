@@ -549,3 +549,9 @@ const unguarded = importReviewSource.replace('active() !== target || !state.docu
 assert.throws(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
 assert.throws(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
 console.log('18 import review target states; two unguarded controls rejected.');
+
+const { verifyRecovery, verifyRecoveryPreviewGuard } = await import('./check-recovery.mjs');
+const recovery = verifyRecovery();
+console.log(`PASS: ${recovery.cases} backup recovery states; ${recovery.negativeControls} negative controls rejected`);
+verifyRecoveryPreviewGuard();
+console.log('PASS: recovery branch skips Vercel preview; 2 config mutations rejected');

@@ -136,3 +136,28 @@ controls fail. This is bounded to the mocked review UI and its transitions:
 PDF parsing and actual Web Lock timing are not modeled. Browser tests cover
 the shared handler with a text file, using real lock contention for the two
 stale-target cases; the existing PDF integration separately checks parsing.
+
+### Offline recovery split
+
+`node verification/json-transfer/check.mjs` runs the recovery checker against the
+actual splitter. For every list of 1–4 synthetic documents from three payload
+shapes and byte caps around singleton/full thresholds, an independent oracle
+enumerates all ordered partitions of individually eligible CVs. It verifies
+lossless conservation (including duplicate labels/IDs, hidden fields, embedded
+PDF strings and history), eligibility, in-order grouping, minimum number of
+import files, exact UTF-8 byte size and v1 parser acceptance. All **894** states
+passed; three mutants (wrong byte units, dropped oversized records and removed
+history) were rejected.
+
+`npm test` separately exercises real 24 MiB and one-byte-over inputs, a single
+CV whose own embedded PDF strings exceed 24 MiB, disk-based multi-file recovery,
+invalid input, CLI exit status and refusing existing output paths. The proofs
+are finite and do not model malformed hand-written JSON outside the app export
+contract, OS permission enforcement, crashes, actual PDF rendering, browser
+storage capacity or interrupted imports.
+
+The PR branch `fix/offline-cv-backup-recovery` has an exact-branch Vercel
+preview opt-out to keep this work offline. The verifier checks the full
+unchanged build config and previous branch rule, rejecting a missing PR
+opt-out or a disabled production branch. This static check does not call
+Vercel or exercise its hosted deployment system.
