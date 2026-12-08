@@ -122,3 +122,17 @@ with real Web Locks in two tabs and checks that the app cancels a synthetic
 beforeunload event while the edited form is open. A warning is not autosave:
 the form fields are not in a JSON backup, and closing the modal explicitly
 still discards them.
+
+### Target of an imported PDF/text version
+
+Run `node verification/json-transfer/check.mjs`. The checker exercises the
+shared import review handler across three input shapes (text, PDF with
+extracted text, image-only PDF) and six target states (same, switched, deleted
+with another selected, no remaining CV, same-ID replacement, no initial CV).
+Only the original live and still-selected CV can receive a version. A stale
+action cannot replace the review or discard its edits; creating a separate CV
+still uses the reviewed content. All 18 cases pass and both unguarded negative
+controls fail. This is bounded to the mocked review UI and its transitions:
+PDF parsing and actual Web Lock timing are not modeled. Browser tests cover
+the shared handler with a text file, using real lock contention for the two
+stale-target cases; the existing PDF integration separately checks parsing.

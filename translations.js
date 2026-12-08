@@ -199,6 +199,7 @@ Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trướ
 Đã xóa CV|Resume deleted
 Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.|The resume was not deleted because its contents or the workspace changed. Confirm again to delete it.
 Không thể khôi phục vì CV đích không còn khả dụng.|Can't restore because the target resume is no longer available.
+CV dùng để nhập phiên bản đã thay đổi. Văn bản vẫn ở đây; hãy chọn tạo CV riêng từ tệp.|The target resume changed. Your text is still here; you can create a separate resume from the file.
 CV đích không còn khả dụng. Nội dung đã nhập vẫn ở đây; hãy sao chép trước khi đóng.|The target resume is no longer available. Your entries are still here; copy them before closing.
 Bản chỉnh sửa|Editable resume
 PDF gốc|Original PDF

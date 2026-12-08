@@ -383,3 +383,43 @@ for (const operation of ['import', 'delete']) {
       .toBe(before.find(d => d.label === selected).draft.sections.length + 1);
   });
 }
+
+for (const operation of ['delete', 'switch', 'none']) {
+  test(`text import review keeps the original version target after ${operation}`, async ({ page, context }) => {
+    await page.goto('/?lang=en');
+    await expect(page.locator('#status')).toContainText('Saved at');
+    const release = operation === 'none' ? null : await holdWorkspaceLock(page, context);
+    const review = page.getByRole('dialog', { name: 'Rà soát CV nhập' });
+    try {
+      if (operation === 'delete') await queueDeletion(page);
+      if (operation === 'switch') {
+        await page.locator('#file').setInputFiles(input([document('New active resume')]));
+        await expect(page.locator('#workspace-pending')).toContainText('Waiting to save the imported CV');
+      }
+      await page.locator('#file').setInputFiles({
+        name: 'resume.txt', mimeType: 'text/plain', buffer: Buffer.from('Original candidate\nEngineer'),
+      });
+      await expect(review).toBeVisible();
+      await review.locator('textarea').fill('Edited Candidate\nEngineer');
+    } finally { if (release) await release(); }
+
+    await expect(page.locator('#workspace-pending')).toBeHidden();
+    const before = await storedCVs(page);
+    await review.getByRole('button', { name: 'Thêm phiên bản vào CV đang mở' }).click();
+
+    if (operation === 'none') {
+      const form = page.getByRole('dialog', { name: 'Đặt số cho phiên bản nhập' });
+      await form.locator('input').first().fill('v9');
+      await form.getByRole('button', { name: 'Lưu phiên bản nhập' }).click();
+      await expect.poll(async () => (await storedCVs(page))[0].versions
+        .some(version => version.cv.name === 'Edited Candidate')).toBe(true);
+      return;
+    }
+    await expect(review.getByRole('alert')).toContainText('The target resume changed');
+    await expect(review.locator('textarea')).toHaveValue('Edited Candidate\nEngineer');
+    expect(await storedCVs(page)).toEqual(before);
+    await review.getByRole('button', { name: 'Tạo CV riêng từ tệp' }).click();
+    await expect.poll(async () => (await storedCVs(page)).find(doc => doc.label === 'resume')?.draft.name)
+      .toBe('Edited Candidate');
+  });
+}

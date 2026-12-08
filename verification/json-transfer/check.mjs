@@ -469,3 +469,83 @@ assert.throws(() => checkFormGuard(activitySource.replace('workspaceUnsaved || v
 assert.throws(() => checkFormGuard(activitySource.replace('dialog.open && ', ''),
   false, true, false, false, false), assert.AssertionError);
 console.log('35 picker and 32 form-guard states, three mutation controls rejected.');
+
+const importReviewSource = sourceBetween('function reviewImport(', "$('documents').addEventListener(");
+function checkImportTarget(source, inputKind, targetState) {
+  const target = { id: 'a' };
+  const other = { id: 'b' };
+  const state = { documents: [target, other], active: 'a' };
+  const dialog = mockNode();
+  let view;
+  let form;
+  let created;
+  let errors = 0;
+  const file = { name: inputKind === 'text' ? 'resume.txt' : 'resume.pdf' };
+  const pdf = inputKind === 'text' ? null : 'synthetic-PDF-source';
+  const initialText = inputKind === 'scan' ? '' : 'initial';
+  const edited = inputKind === 'scan' ? '' : 'edited user text';
+  const ctx = createContext({
+    state, $: () => dialog, active: () => state.documents.find(doc => doc.id === state.active),
+    node: mockNode, fromText: text => ({ text }),
+    field: (_label, value, update) => ({
+      value, edit(next) { this.value = next; update(next); }, querySelector: () => ({}),
+    }),
+    button: (label, click) => ({ label, click }),
+    showDialog: (title, ...contents) => { view = { title, contents }; },
+    showDialogError: () => { errors++; },
+    addDocument: doc => { created = doc; },
+    createDocument: (title, cv) => ({ title, cv }),
+    versionForm: (_title, _callback, doc, cv) => {
+      assert.ok(doc, 'never build a form without a resume');
+      form = { doc, cv };
+      return form;
+    },
+    file, initialText, pdf,
+  });
+  if (targetState === 'no-initial-target') state.active = null;
+  runInContext(source + '\nreviewImport(file, initialText, pdf, Boolean(pdf))', ctx);
+  const original = view;
+  const edit = original.contents[1];
+  edit.edit(edited);
+  if (targetState === 'empty') {
+    state.documents = [];
+    state.active = null;
+  } else if (targetState === 'deleted-other-selected') {
+    state.documents = [other];
+    state.active = 'b';
+  } else if (targetState === 'replaced') state.documents[0] = { id: 'a' };
+  else if (targetState === 'switched') state.active = 'b';
+  const addVersion = original.contents.find(item => item.label === 'Thêm phiên bản vào CV đang mở');
+  if (targetState === 'no-initial-target') assert.equal(addVersion, undefined);
+  else {
+    assert.ok(addVersion);
+    addVersion.click();
+    if (targetState === 'same') {
+      assert.equal(form.doc, target);
+      assert.equal(form.cv.text, edited);
+      assert.equal(form.cv.sourcePDF, inputKind === 'scan' ? pdf : undefined);
+      assert.equal(errors, 0);
+      assert.notEqual(view, original);
+    } else {
+      assert.equal(form, undefined);
+      assert.equal(view, original);
+      assert.equal(edit.value, edited);
+      assert.equal(errors, 1);
+    }
+  }
+  if (targetState !== 'same') {
+    original.contents.find(item => item.label === 'Tạo CV riêng từ tệp').click();
+    assert.equal(created.cv.text, edited);
+    assert.equal(created.cv.sourcePDF, inputKind === 'scan' ? pdf : undefined);
+    assert.equal(dialog.closed, true);
+  }
+}
+for (const kind of ['text', 'text-pdf', 'scan']) {
+  for (const mode of ['same', 'switched', 'deleted-other-selected', 'empty', 'replaced', 'no-initial-target']) {
+    checkImportTarget(importReviewSource, kind, mode);
+  }
+}
+const unguarded = importReviewSource.replace('active() !== target || !state.documents.includes(target)', 'false');
+assert.throws(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
+assert.throws(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
+console.log('18 import review target states; two unguarded controls rejected.');

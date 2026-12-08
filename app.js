@@ -1198,6 +1198,7 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
   };
   let source = text;
   const title = file.name.replace(/\.[^.]+$/u, '');
+  const target = active();
   const review = field('Rà soát văn bản trích xuất', source, value => { source = value; }, true);
   review.querySelector('textarea').rows = 9;
   showDialog('Rà soát CV nhập',
@@ -1210,9 +1211,12 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
       $('dialog').close();
       addDocument(createDocument(title, importedCV()));
     }, true),
-    ...(active() ? [button('Thêm phiên bản vào CV đang mở', () => {
-      const doc = active();
-      showDialog('Đặt số cho phiên bản nhập', versionForm('Lưu phiên bản nhập', () => refresh(), doc, importedCV()));
+    ...(target ? [button('Thêm phiên bản vào CV đang mở', () => {
+      if (active() !== target || !state.documents.includes(target)) {
+        showDialogError('CV dùng để nhập phiên bản đã thay đổi. Văn bản vẫn ở đây; hãy chọn tạo CV riêng từ tệp.');
+        return;
+      }
+      showDialog('Đặt số cho phiên bản nhập', versionForm('Lưu phiên bản nhập', () => refresh(), target, importedCV()));
     })] : []));
 }
 
