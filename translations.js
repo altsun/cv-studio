@@ -117,6 +117,7 @@ Gạch đầu dòng|Bullet
 Xóa dòng|Delete entry
 + Thêm dòng|+ Add entry
 Chọn loại mục|Choose a section
+CV đang mở đã thay đổi. Hãy mở lại Thêm mục trên CV muốn chỉnh.|The active resume changed. Open Add section again on the resume you want to edit.
 Kinh nghiệm|Experience
 Học vấn|Education
 Kỹ năng|Skills
@@ -190,8 +191,16 @@ Trình duyệt không cho phép lưu số liệu.|This browser does not allow sa
 Dữ liệu lưu trong trình duyệt này. Hãy sao lưu JSON trước khi xóa dữ liệu trang hoặc đổi thiết bị.|Your resumes are stored in this browser. Back them up as JSON before clearing site data or switching devices.
 Mẫu theo ngành|Industry examples
 Đã lưu lúc|Saved at
+Đang lưu…|Saving…
+Đang chờ lưu CV nhập…|Waiting to save the imported CV…
+Đang chờ xóa CV…|Waiting to delete the CV…
 Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.|Autosave failed. Download a backup before closing the page.
+Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.|Another tab saved changes. Back up this tab before reloading to keep any unsaved edits.
 Đã xóa CV|Resume deleted
+Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.|The resume was not deleted because its contents or the workspace changed. Confirm again to delete it.
+Không thể khôi phục vì CV đích không còn khả dụng.|Can't restore because the target resume is no longer available.
+CV dùng để nhập phiên bản đã thay đổi. Văn bản vẫn ở đây; hãy chọn tạo CV riêng từ tệp.|The target resume changed. Your text is still here; you can create a separate resume from the file.
+CV đích không còn khả dụng. Nội dung đã nhập vẫn ở đây; hãy sao chép trước khi đóng.|The target resume is no longer available. Your entries are still here; copy them before closing.
 Bản chỉnh sửa|Editable resume
 PDF gốc|Original PDF
 Tải PDF gốc|Download original PDF

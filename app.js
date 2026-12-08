@@ -4,7 +4,7 @@ import { extractPDFPage } from './pdf-import.js';
 import {
   BACKUP_FORMAT, canImportFileSize, commitBackupImport, createBackupJSON, parseBackupJSON, planBackupDownload,
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
-  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections,
+  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections, workspaceWritePresentation, writeWorkspaceSnapshot,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -20,8 +20,10 @@ sample.draft.sections[0].entries.push({
   body: '**Backend Platform**\n- Built APIs and improved automated test coverage.',
 });
 let state = { documents: [sample], active: sample.id };
+let persistedSnapshot;
 try {
-  const stored = JSON.parse(localStorage.getItem(storageKey));
+  persistedSnapshot = localStorage.getItem(storageKey);
+  const stored = JSON.parse(persistedSnapshot);
   if (stored?.documents?.length === 0 && stored.active === null) state = stored;
   else if (isBackup({ ...stored, format: storageKey }) && stored.documents.some(doc => doc.id === stored.active)) {
     stored.documents.forEach(doc => repairDocumentLanguages(repairDocumentAppearance(doc)));
@@ -105,15 +107,73 @@ const button = (text, click, primary = false) => {
   return element;
 };
 
-function persist(nextState = state) {
+const conflictMessage = 'Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.';
+const autosaveError = 'Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.';
+const workspaceLock = storageKey + ':write';
+
+function warnBeforeUnload(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+const pendingWorkspaceWrites = new Map();
+let workspaceUnsaved = false;
+const workspacePendingLabels = {
+  save: 'Đang lưu…',
+  import: 'Đang chờ lưu CV nhập…',
+  delete: 'Đang chờ xóa CV…',
+};
+
+function showWorkspaceActivity() {
+  const dialog = $('dialog');
+  const versionInputUnsaved = dialog.open && Boolean(dialog.querySelector('[data-version-dirty]'));
+  const activity = workspaceWritePresentation([...pendingWorkspaceWrites.values()],
+    workspaceUnsaved || versionInputUnsaved);
+  const pending = $('workspace-pending');
+  pending.textContent = activity.kinds.map(kind => translate(workspacePendingLabels[kind])).join(' ');
+  pending.hidden = activity.kinds.length === 0;
+  if (activity.warnBeforeUnload) addEventListener('beforeunload', warnBeforeUnload);
+  else removeEventListener('beforeunload', warnBeforeUnload);
+}
+
+async function withWorkspaceLock(kind, write) {
+  const token = Symbol(kind);
+  pendingWorkspaceWrites.set(token, kind);
+  showWorkspaceActivity();
   try {
-    localStorage.setItem(storageKey, JSON.stringify(nextState));
-    status(translate('Đã lưu lúc') + ' ' + new Date().toLocaleTimeString(document.documentElement.lang));
-    return true;
+    // Never fall back to an unlocked read/compare/write.
+    return await navigator.locks?.request(workspaceLock, write) ?? 'unavailable';
   } catch {
-    status('Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.', true);
-    return false;
+    return 'unavailable';
+  } finally {
+    pendingWorkspaceWrites.delete(token);
+    showWorkspaceActivity();
   }
+}
+
+function writeLocked(nextState) {
+  const next = JSON.stringify(nextState);
+  const outcome = writeWorkspaceSnapshot(localStorage, storageKey, persistedSnapshot, next);
+  if (outcome === 'saved') {
+    persistedSnapshot = next;
+    workspaceUnsaved = false;
+  }
+  return outcome;
+}
+
+function showSaveStatus(outcome) {
+  if (outcome === 'saved') status(translate('Đã lưu lúc') + ' ' + new Date().toLocaleTimeString(document.documentElement.lang));
+  else status(outcome === 'conflict' ? conflictMessage : autosaveError, true);
+}
+
+let autosaveRequest = 0;
+async function persist() {
+  const request = ++autosaveRequest;
+  workspaceUnsaved = true;
+  status(''); // A previous success does not acknowledge this write.
+  // Read the current in-memory state only when this tab holds the write lock.
+  const outcome = await withWorkspaceLock('save', () => writeLocked(state));
+  if (request === autosaveRequest) showSaveStatus(outcome);
 }
 
 function status(message, error = false) {
@@ -747,6 +807,24 @@ function addDocument(doc) {
   refresh();
 }
 
+function showDialogError(message) {
+  const body = $('dialog-body');
+  let error = $('dialog-feedback');
+  if (!error) {
+    error = node('p', '', 'error');
+    error.id = 'dialog-feedback';
+    error.setAttribute('role', 'alert');
+    body.append(error);
+  }
+  error.textContent = translate(message);
+}
+
+function reportImportFailure(message) {
+  if ($('dialog').open) showDialogError(message);
+  else showDialog('Không thể nhập tệp', node('p', message));
+  status(message, true);
+}
+
 function showDialog(title, ...content) {
   const dialog = $('dialog');
   const wide = ['So sánh với bản nháp', 'Rà soát CV nhập', 'Lịch sử phiên bản', 'Xuất PDF', 'Xem trước phạm vi chia sẻ'];
@@ -756,7 +834,10 @@ function showDialog(title, ...content) {
   heading.id = 'dialog-title';
   $('dialog-body').replaceChildren(heading, ...content, button('Đóng', () => $('dialog').close()));
   if (!dialog.open) dialog.showModal();
+  showWorkspaceActivity();
 }
+
+$('dialog').addEventListener('close', showWorkspaceActivity);
 
 const splitStorageKey = 'cv-studio-split';
 const workspace = $('workspace');
@@ -988,8 +1069,17 @@ function versionForm(title, onSave, target = active(), cv = target.draft) {
   const unchanged = matchesLatestVersion(target, cv);
   save.formNoValidate = unchanged;
   form.append(label, noteLabel, error, save);
+  const suggested = number.value;
+  form.addEventListener('input', () => {
+    form.toggleAttribute('data-version-dirty', number.value !== suggested || note.value !== '');
+    showWorkspaceActivity();
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (!state.documents.includes(target)) {
+      error.textContent = translate('CV đích không còn khả dụng. Nội dung đã nhập vẫn ở đây; hãy sao chép trước khi đóng.');
+      return;
+    }
     if (unchanged && !window.confirm('Nội dung giống phiên bản lưu gần nhất. Bạn có muốn tạo phiên bản mới không?')) {
       $('dialog').close();
       return;
@@ -1023,6 +1113,10 @@ function showVersions(print = false) {
       }));
     }), button('So sánh', () => showDialog('So sánh với bản nháp', compareCV(version.cv, doc.draft), button('Về lịch sử', () => showVersions()))), button('Khôi phục', () => {
       const restore = () => {
+        if (!state.documents.includes(doc)) {
+          showDialogError('Không thể khôi phục vì CV đích không còn khả dụng.');
+          return;
+        }
         doc.draft = structuredClone(version.cv);
         $('dialog').close();
         refresh();
@@ -1030,7 +1124,7 @@ function showVersions(print = false) {
       const current = JSON.stringify(doc.draft);
       if (doc.versions.some(saved => JSON.stringify(saved.cv) === current)) restore();
       else showDialog('Bản nháp có thay đổi',
-        versionForm('Lưu bản nháp rồi khôi phục', restore),
+        versionForm('Lưu bản nháp rồi khôi phục', restore, doc),
         button('Khôi phục ngay', restore));
     }));
     actions.append(button('Xuất PDF', () => exportPDF(version.cv)));
@@ -1104,6 +1198,7 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
   };
   let source = text;
   const title = file.name.replace(/\.[^.]+$/u, '');
+  const target = active();
   const review = field('Rà soát văn bản trích xuất', source, value => { source = value; }, true);
   review.querySelector('textarea').rows = 9;
   showDialog('Rà soát CV nhập',
@@ -1116,27 +1211,45 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
       $('dialog').close();
       addDocument(createDocument(title, importedCV()));
     }, true),
-    ...(active() ? [button('Thêm phiên bản vào CV đang mở', () => {
-      const doc = active();
-      showDialog('Đặt số cho phiên bản nhập', versionForm('Lưu phiên bản nhập', () => refresh(), doc, importedCV()));
+    ...(target ? [button('Thêm phiên bản vào CV đang mở', () => {
+      if (active() !== target || !state.documents.includes(target)) {
+        showDialogError('CV dùng để nhập phiên bản đã thay đổi. Văn bản vẫn ở đây; hãy chọn tạo CV riêng từ tệp.');
+        return;
+      }
+      showDialog('Đặt số cho phiên bản nhập', versionForm('Lưu phiên bản nhập', () => refresh(), target, importedCV()));
     })] : []));
 }
 
 $('documents').addEventListener('change', event => { state.active = event.target.value; refresh(); });
 $('new').onclick = () => { track('create'); addDocument(createDocument('CV mới')); };
 $('duplicate').onclick = () => addDocument(createDocument((active().label || 'CV') + ' (bản sao)', active().draft, active().versions));
-$('delete').onclick = () => {
+$('delete').onclick = async () => {
   const doc = active();
   if (!confirm('Xóa “' + (doc.label || 'CV chưa đặt tên') + '” và tất cả phiên bản đã lưu?')) return;
-  const index = state.documents.indexOf(doc);
-  const documents = state.documents.filter(item => item !== doc);
-  const nextState = { documents, active: (documents[index] ?? documents[index - 1])?.id ?? null };
-  if (!persist(nextState)) return;
-  state = nextState;
-  checkpoint();
-  render();
-  status('Đã xóa CV');
-  (active() ? $('documents') : $('new')).focus();
+  const confirmedDocument = JSON.stringify(doc);
+  const notice = $('workspace-delete-notice');
+  notice.hidden = true;
+  notice.textContent = '';
+  const outcome = await withWorkspaceLock('delete', () => {
+    const index = state.documents.indexOf(doc);
+    if (index < 0 || JSON.stringify(doc) !== confirmedDocument) return 'cancelled';
+    const documents = state.documents.filter(item => item !== doc);
+    const next = { documents, active: active() === doc
+      ? (documents[index] ?? documents[index - 1])?.id ?? null : state.active };
+    const result = writeLocked(next);
+    if (result === 'saved') {
+      state = next;
+      checkpoint();
+      render();
+      (active() ? $('documents') : $('new')).focus();
+    }
+    return result;
+  });
+  if (outcome === 'saved') status('Đã xóa CV');
+  else if (outcome === 'cancelled') {
+    notice.textContent = translate('Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.');
+    notice.hidden = false;
+  } else showSaveStatus(outcome);
 };
 $('history').onclick = () => showVersions();
 $('export').onclick = () => {
@@ -1146,10 +1259,15 @@ $('export').onclick = () => {
 };
 $('save').onclick = () => showDialog('Lưu phiên bản', versionForm('Lưu phiên bản', () => { checkpoint(); persist(); }));
 $('add-section').onclick = () => {
+  const target = active();
   const choices = node('div', undefined, 'actions');
   for (const title of ['Kinh nghiệm', 'Học vấn', 'Kỹ năng', 'Dự án', 'Chứng chỉ', 'Ngoại ngữ', 'Mục tùy chỉnh']) {
     choices.append(button(title, () => {
-      const sections = active().draft.sections;
+      if (!target || active() !== target || !state.documents.includes(target)) {
+        showDialogError('CV đang mở đã thay đổi. Hãy mở lại Thêm mục trên CV muốn chỉnh.');
+        return;
+      }
+      const sections = target.draft.sections;
       sections.push({ title, hidden: false, entries: [emptyEntry()] });
       $('dialog').close();
       refreshEdit([sections.length - 1]);
@@ -1192,11 +1310,21 @@ $('file').onchange = async event => {
         throw failure;
       }
       const documents = raw.map(doc => repairDocumentAppearance(createDocument(doc.label, doc.draft, doc.versions)));
-      const next = commitBackupImport(state, documents, persist);
-      if (!next) throw new Error('Không thể lưu bản nhập. Các CV hiện có không thay đổi.');
-      state = next;
-      checkpoint();
-      render();
+      const outcome = await withWorkspaceLock('import', () => {
+        let result = 'unavailable';
+        const next = commitBackupImport(state, documents, candidate => {
+          result = writeLocked(candidate);
+          return result === 'saved';
+        });
+        if (next) {
+          state = next;
+          checkpoint();
+          render();
+        }
+        return result;
+      });
+      if (outcome !== 'saved') throw new Error(outcome === 'conflict'
+        ? conflictMessage : 'Không thể lưu bản nhập. Các CV hiện có không thay đổi.');
       status('Đã nhập thành bản sao. Các CV cũ được giữ nguyên.');
     } else {
       const isPDF = /\.pdf$/iu.test(file.name);
@@ -1210,8 +1338,7 @@ $('file').onchange = async event => {
       status('Đã đọc tệp. Nội dung sẵn sàng để rà soát.');
     }
   } catch (failure) {
-    showDialog('Không thể nhập tệp', node('p', failure.message));
-    status(failure.message, true);
+    reportImportFailure(failure.message);
   }
 };
 

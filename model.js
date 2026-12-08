@@ -145,6 +145,25 @@ export function createBackupJSON(state, scope) {
 
 export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
 
+export function workspaceWritePresentation(pending, unsaved) {
+  return {
+    kinds: [...new Set(pending)],
+    warnBeforeUnload: unsaved || pending.length > 0,
+  };
+}
+
+// Called synchronously while the caller holds the shared workspace write lock.
+export function writeWorkspaceSnapshot(storage, key, expected, next) {
+  try {
+    const current = storage.getItem(key);
+    if (current !== expected) return 'conflict';
+    if (current !== next) storage.setItem(key, next);
+    return 'saved';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 export function planBackupDownload(scope, bytes) {
   const recoveryOnly = !canImportFileSize(bytes);
   const name = scope === 'all' ? 'cv-studio-backup' : 'cv-studio-cv';
