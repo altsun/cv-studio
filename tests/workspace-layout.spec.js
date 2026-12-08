@@ -54,7 +54,7 @@ test('mobile menu holds navigation and language while primary actions stay in th
   await page.getByRole('button', { name: 'Open menu' }).click();
   const menu = page.getByRole('complementary', { name: 'Menu' });
   await expect(menu).toBeVisible();
-  for (const name of ['New resume', 'Duplicate', 'Delete resume', 'Import file', 'Back up', 'History', 'Analyze resume with AI', 'Job application', 'Share resume', 'Analytics']) {
+  for (const name of ['New resume', 'Duplicate', 'Delete resume', 'Import file', 'Export this CV (JSON)', 'Back up all', 'History', 'Analyze resume with AI', 'Job application', 'Share resume', 'Analytics']) {
     await expect(menu.getByRole('button', { name, exact: true })).toBeVisible();
   }
   await page.locator('#mobile-language').selectOption('vi');

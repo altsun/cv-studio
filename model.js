@@ -1,5 +1,8 @@
 import { translate } from './translations.js';
 
+export const BACKUP_FORMAT = 'cv-studio-v1';
+export const BACKUP_MAX_BYTES = 24 * 1024 * 1024;
+
 export const emptyEntry = () => ({ title: '', date: '', organization: '', location: '', body: '' });
 export const emptyCV = () => ({
   name: '', role: '', contacts: '', summary: '',
@@ -127,10 +130,41 @@ export function isCV(cv) {
 }
 
 export function isBackup(backup) {
-  return backup?.format === 'cv-studio-v1' && (backup.version === undefined || backup.version === 1) && Array.isArray(backup.documents) && backup.documents.length > 0
+  return backup?.format === BACKUP_FORMAT && (backup.version === undefined || backup.version === 1) && Array.isArray(backup.documents) && backup.documents.length > 0
     && backup.documents.every(doc => hasStrings(doc, ['label']) && isCV(doc.draft) && Array.isArray(doc.versions)
       && doc.versions.every(v => hasStrings(v, ['label', 'note', 'date']) && Number.isFinite(Date.parse(v.date)) && isCV(v.cv))
       && new Set(doc.versions.map(v => v.label.trim().toLowerCase())).size === doc.versions.length);
+}
+
+export function createBackupJSON(state, scope) {
+  if (scope !== 'active' && scope !== 'all') throw new TypeError('Unknown backup scope');
+  const active = scope === 'active' ? state.documents.find(doc => doc.id === state.active) : null;
+  const documents = scope === 'all' ? state.documents : active ? [active] : [];
+  return documents.length ? JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }) : null;
+}
+
+export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
+
+export function planBackupDownload(scope, bytes) {
+  const recoveryOnly = !canImportFileSize(bytes);
+  const name = scope === 'all' ? 'cv-studio-backup' : 'cv-studio-cv';
+  return { filename: name + (recoveryOnly ? '-recovery.json' : '.json'), recoveryOnly };
+}
+
+export function parseBackupJSON(text) {
+  const backup = JSON.parse(text.replace(/^\uFEFF/u, ''));
+  if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
+  if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
+  return backup.documents;
+}
+
+// The caller normalizes imported documents and assigns fresh local IDs first.
+export function commitBackupImport(state, imported, write) {
+  if (!imported.length) return null;
+  const documents = state.documents.concat(imported);
+  if (new Set(documents.map(doc => doc.id)).size !== documents.length) return null;
+  const next = { documents, active: imported[0].id };
+  return write(next) ? next : null;
 }
 
 const pdfDate = /^(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-]))?\d{4}(?:\s*[-–—]\s*(?:(?:\p{L}{3,12}\.?\s+|\d{1,2}[./-])?\d{4}|present|current|now|hi\u1ec7n t\u1ea1i))?$/iu;
