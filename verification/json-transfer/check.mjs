@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload, writeWorkspaceSnapshot } from '../../model.js';
+import { BACKUP_FORMAT, BACKUP_MAX_BYTES, canImportFileSize, commitBackupImport, createBackupJSON, emptyCV, parseBackupJSON, planBackupDownload, workspaceWritePresentation, writeWorkspaceSnapshot } from '../../model.js';
 
 const ids = ['a', 'b', 'c', 'd'];
 const cv = { ...emptyCV(), name: 'Linh Nguyễn' };
@@ -162,3 +162,27 @@ assert.throws(() => checkWrites((storage, key, expected, next) =>
   writeWorkspaceSnapshot({ ...storage, getItem: () => expected }, key, expected, next),
 stale, -1), assert.AssertionError);
 console.log(`${workspaceTraces} serialized two-tab traces, two stale-write negative controls rejected.`);
+
+function checkPending(presentation, pending, unsaved) {
+  const result = presentation(pending, unsaved);
+  assert.equal(result.warnBeforeUnload, unsaved || Boolean(pending[0]));
+  assert.deepEqual(result.kinds, pending.filter((kind, index) => pending.indexOf(kind) === index));
+}
+const pendingKinds = ['save', 'import', 'delete'];
+let pendingCases = 0;
+for (let count = 0, queueStates = [[]]; count <= 5; count++) {
+  for (const queue of queueStates) {
+    for (const unsaved of [true, false]) {
+      checkPending(workspaceWritePresentation, queue, unsaved);
+      pendingCases++;
+    }
+  }
+  queueStates = queueStates.flatMap(queue => pendingKinds.map(kind => [...queue, kind]));
+}
+assert.throws(() => checkPending((queue, dirty) =>
+  workspaceWritePresentation(queue.filter(kind => kind === 'save'), dirty),
+['import', 'delete'], false), assert.AssertionError);
+assert.throws(() => checkPending((queue, dirty) => ({
+  ...workspaceWritePresentation(queue, dirty), warnBeforeUnload: queue.length > 0,
+}), [], true), assert.AssertionError);
+console.log(`${pendingCases} pending-write states, two guard/visibility negative controls rejected.`);

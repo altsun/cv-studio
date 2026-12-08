@@ -51,3 +51,14 @@ one callback is inside the lock at a time. It does not protect against old
 app versions that do not take the lock. Users should reload old tabs when
 upgrading. Browsers without Web Locks cannot persist workspace changes;
 the in-memory editor and JSON export still work.
+
+**Queued writes.** The presentation checker exhausts 728 combinations of
+pending operation lists (zero to five autosave, import or delete requests)
+and whether there are unsaved edits. Every outstanding kind stays visible,
+and leaving is guarded whenever at least one operation is pending or there
+are unsaved edits. Both mutations (hiding import/delete, and dropping
+protection for unsaved changes) are rejected. A browser regression holds the
+real workspace lock in a second tab, queues both a JSON import and a
+confirmed deletion, then checks pending state, unload cancellation and final
+status when the lock is released. Navigation prompts are best effort:
+browsers may suppress them, particularly on mobile or without interaction.

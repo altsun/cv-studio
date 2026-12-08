@@ -154,3 +154,39 @@ test('a browser without workspace locks never falls back to unsafe autosave', as
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-json').click()]);
   expect(JSON.parse(await readFile(await download.path())).documents[0].draft.name).toBe('Still editable');
 });
+
+test('queued import and deletion show pending states and guard against leaving until both finish', async ({ page, context }) => {
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  const writer = await context.newPage();
+  await writer.goto(page.url());
+  await expect(writer.locator('#status')).toContainText('Saved at');
+  await writer.evaluate(() => new Promise(started => {
+    void navigator.locks.request('cv-studio-v1:write', () => new Promise(release => {
+      window.releaseWorkspaceLockForTest = release;
+      started();
+    }));
+  }));
+  const pending = page.locator('#workspace-pending');
+  const protectedOnLeave = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  try {
+    await page.locator('#file').setInputFiles(input([document('Queued import')]));
+    await expect(pending).toContainText('Waiting to save the imported CV');
+    expect(await protectedOnLeave()).toBe(true);
+    await expect(page.locator('#documents option')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#delete').click();
+    await expect(pending).toContainText('Waiting to delete the CV');
+    await expect(pending).toContainText('Waiting to save the imported CV');
+    expect(await protectedOnLeave()).toBe(true);
+  } finally {
+    await writer.evaluate(() => window.releaseWorkspaceLockForTest());
+  }
+  await expect(page.locator('#documents option')).toHaveCount(1);
+  await expect(page.locator('#documents option:checked')).toHaveText('Queued import');
+  await expect(page.locator('#status')).toContainText('Resume deleted');
+  await expect(pending).toBeHidden();
+  expect(await protectedOnLeave()).toBe(false);
+});

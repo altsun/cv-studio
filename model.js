@@ -145,6 +145,13 @@ export function createBackupJSON(state, scope) {
 
 export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
 
+export function workspaceWritePresentation(pending, unsaved) {
+  return {
+    kinds: [...new Set(pending)],
+    warnBeforeUnload: unsaved || pending.length > 0,
+  };
+}
+
 // Called synchronously while the caller holds the shared workspace write lock.
 export function writeWorkspaceSnapshot(storage, key, expected, next) {
   try {

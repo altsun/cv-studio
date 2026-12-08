@@ -4,7 +4,7 @@ import { extractPDFPage } from './pdf-import.js';
 import {
   BACKUP_FORMAT, canImportFileSize, commitBackupImport, createBackupJSON, parseBackupJSON, planBackupDownload,
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
-  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections, writeWorkspaceSnapshot,
+  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections, workspaceWritePresentation, writeWorkspaceSnapshot,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -116,17 +116,35 @@ function warnBeforeUnload(event) {
   event.returnValue = true;
 }
 
-function setWorkspaceUnsaved(unsaved) {
-  if (unsaved) addEventListener('beforeunload', warnBeforeUnload);
+const pendingWorkspaceWrites = new Map();
+let workspaceUnsaved = false;
+const workspacePendingLabels = {
+  save: 'Đang lưu…',
+  import: 'Đang chờ lưu CV nhập…',
+  delete: 'Đang chờ xóa CV…',
+};
+
+function showWorkspaceActivity() {
+  const activity = workspaceWritePresentation([...pendingWorkspaceWrites.values()], workspaceUnsaved);
+  const pending = $('workspace-pending');
+  pending.textContent = activity.kinds.map(kind => translate(workspacePendingLabels[kind])).join(' ');
+  pending.hidden = activity.kinds.length === 0;
+  if (activity.warnBeforeUnload) addEventListener('beforeunload', warnBeforeUnload);
   else removeEventListener('beforeunload', warnBeforeUnload);
 }
 
-async function withWorkspaceLock(write) {
+async function withWorkspaceLock(kind, write) {
+  const token = Symbol(kind);
+  pendingWorkspaceWrites.set(token, kind);
+  showWorkspaceActivity();
   try {
     // Never fall back to an unlocked read/compare/write.
     return await navigator.locks?.request(workspaceLock, write) ?? 'unavailable';
   } catch {
     return 'unavailable';
+  } finally {
+    pendingWorkspaceWrites.delete(token);
+    showWorkspaceActivity();
   }
 }
 
@@ -135,7 +153,7 @@ function writeLocked(nextState) {
   const outcome = writeWorkspaceSnapshot(localStorage, storageKey, persistedSnapshot, next);
   if (outcome === 'saved') {
     persistedSnapshot = next;
-    setWorkspaceUnsaved(false);
+    workspaceUnsaved = false;
   }
   return outcome;
 }
@@ -148,10 +166,9 @@ function showSaveStatus(outcome) {
 let autosaveRequest = 0;
 async function persist() {
   const request = ++autosaveRequest;
-  setWorkspaceUnsaved(true);
-  status('Đang lưu…');
+  workspaceUnsaved = true;
   // Read the current in-memory state only when this tab holds the write lock.
-  const outcome = await withWorkspaceLock(() => writeLocked(state));
+  const outcome = await withWorkspaceLock('save', () => writeLocked(state));
   if (request === autosaveRequest) showSaveStatus(outcome);
 }
 
@@ -1167,7 +1184,7 @@ $('duplicate').onclick = () => addDocument(createDocument((active().label || 'CV
 $('delete').onclick = async () => {
   const doc = active();
   if (!confirm('Xóa “' + (doc.label || 'CV chưa đặt tên') + '” và tất cả phiên bản đã lưu?')) return;
-  const outcome = await withWorkspaceLock(() => {
+  const outcome = await withWorkspaceLock('delete', () => {
     const index = state.documents.indexOf(doc);
     if (index < 0) return 'cancelled';
     const documents = state.documents.filter(item => item !== doc);
@@ -1239,7 +1256,7 @@ $('file').onchange = async event => {
         throw failure;
       }
       const documents = raw.map(doc => repairDocumentAppearance(createDocument(doc.label, doc.draft, doc.versions)));
-      const outcome = await withWorkspaceLock(() => {
+      const outcome = await withWorkspaceLock('import', () => {
         let result = 'unavailable';
         const next = commitBackupImport(state, documents, candidate => {
           result = writeLocked(candidate);
