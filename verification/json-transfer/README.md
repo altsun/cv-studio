@@ -100,3 +100,25 @@ The model substitutes storage and DOM primitives and doesn't prove browser
 focus, layout, or multiple simultaneous imports. The two-tab browser tests
 exercise both the pending Web Lock and release paths with real browser
 storage.
+
+### Stale section picker and version form leave warning
+
+Run `node verification/json-transfer/check.mjs`. The bounded checker executes
+the production picker for all seven section choices across five target
+states: unchanged, switched, removed, no active CV, or replaced with a new
+object of the same ID. Only the original still-active document may change;
+refusal must leave documents untouched and show feedback.
+
+The checker also executes the production form input and leave-guard handlers
+for all 32 combinations of modal visibility, edited number, edited note,
+pending write, and unsaved workspace. An open edited form must keep the leave
+warning after the write queue drains and the workspace becomes clean;
+restoring the suggested number and blank note removes the form's contribution
+to the warning. All 67 cases pass and all three mutation controls are rejected.
+
+The model uses mocked DOM/storage and does not prove a browser will display
+its native warning (that depends on browser policy). Playwright supplements it
+with real Web Locks in two tabs and checks that the app cancels a synthetic
+beforeunload event while the edited form is open. A warning is not autosave:
+the form fields are not in a JSON backup, and closing the modal explicitly
+still discards them.

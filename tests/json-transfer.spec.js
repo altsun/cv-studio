@@ -223,11 +223,17 @@ test('a version form targeting a deleted resume keeps its input and refuses subm
     await dialog.locator('input').nth(1).fill('Preserve my note');
   } finally { await release(); }
   await expect(page.locator('#status')).toContainText('Resume deleted');
+  await expect(page.locator('#workspace-pending')).toBeHidden();
+  const warnsOnLeave = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await warnsOnLeave()).toBe(true);
   await dialog.getByRole('button', { name: 'Save version', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('target resume is no longer available');
   await expect(dialog.locator('input').first()).toHaveValue('v9.0.0');
   await expect(dialog.locator('input').nth(1)).toHaveValue('Preserve my note');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toEqual([]);
+  expect(await warnsOnLeave()).toBe(true);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect.poll(warnsOnLeave).toBe(false);
 });
 
 test('undo cancels a queued delete visibly even after autosave completes', async ({ page, context }) => {
@@ -345,3 +351,35 @@ test('save and restore stays on the history document after another import change
       b.draft.name, b.versions.some(v => v.note === 'Belongs only to A')];
   }).toEqual(['History A v1', true, 'Import B', false]);
 });
+
+for (const operation of ['import', 'delete']) {
+  test(`section picker does not change the newly active CV after queued ${operation}`, async ({ page, context }) => {
+    await addResumeFixture(page, 'Picker original');
+    const release = await holdWorkspaceLock(page, context);
+    const picker = page.getByRole('dialog', { name: 'Choose a section' });
+    try {
+      if (operation === 'import') {
+        await page.locator('#file').setInputFiles(input([document('Picker imported')]));
+        await expect(page.locator('#workspace-pending')).toContainText('Waiting to save the imported CV');
+      } else {
+        await queueDeletion(page);
+      }
+      await page.locator('#add-section').click();
+      await expect(picker).toBeVisible();
+    } finally { await release(); }
+    await expect(page.locator('#workspace-pending')).toBeHidden();
+    const selected = await page.locator('#documents option:checked').textContent();
+    expect(selected).not.toEqual('Picker original');
+    const before = await storedCVs(page);
+    await picker.getByRole('button', { name: 'Custom section' }).click();
+    await expect(picker.getByRole('alert')).toContainText('The active resume changed');
+    expect(await storedCVs(page)).toEqual(before);
+
+    await picker.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('#add-section').click();
+    await picker.getByRole('button', { name: 'Custom section' }).click();
+    await expect(picker).toBeHidden();
+    await expect.poll(async () => (await storedCVs(page)).find(d => d.label === selected)?.draft.sections.length)
+      .toBe(before.find(d => d.label === selected).draft.sections.length + 1);
+  });
+}

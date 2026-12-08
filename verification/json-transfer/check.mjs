@@ -202,9 +202,10 @@ const persistSource = sourceBetween('let autosaveRequest =', 'function status(')
 const versionSource = sourceBetween('function versionForm(', 'function showVersions(');
 const deleteSource = sourceBetween("$('delete').onclick =", "$('history').onclick");
 function mockNode() {
-  return { children: [], value: '', textContent: '', hidden: false,
+  return { children: [], value: '', textContent: '', hidden: false, attributes: new Set(),
     setAttribute() {}, append(...children) { this.children.push(...children); },
-    addEventListener(_, handler) { this.submit = handler; }, focus() {},
+    toggleAttribute(key, on) { if (on) this.attributes.add(key); else this.attributes.delete(key); },
+    addEventListener(event, handler) { this[event] = handler; }, focus() {},
     close() { this.closed = true; } };
 }
 function harness(targetState, unchanged, confirmed) {
@@ -384,3 +385,87 @@ for (const open of [true, false]) for (const existing of [true, false]) checkFee
 assert.throws(() => checkFeedback(feedbackSource.replace("if ($('dialog').open)", "if (false)"),
   true, false), assert.AssertionError);
 console.log('24 additional bounded delete/history/feedback cases; four mutation controls rejected.');
+
+const pickerSource = sourceBetween("$('add-section').onclick =", 'function downloadBackup(');
+const activitySource = sourceBetween('function showWorkspaceActivity()', 'async function withWorkspaceLock(');
+function checkPicker(source, disposition, choice) {
+  const h = harness('same', false, true);
+  const other = h.context.state.documents[0];
+  other.draft.sections = [];
+  h.target.draft.sections = [];
+  let current = h.target;
+  let choices;
+  let refused = false;
+  let refreshed = false;
+  Object.assign(h.context, {
+    active: () => current,
+    button: (_, click) => click,
+    showDialog: (_, node) => { choices = node.children; },
+    showDialogError: () => { refused = true; },
+    emptyEntry: () => ({}),
+    refreshEdit: () => { refreshed = true; },
+  });
+  h.elements.set('fields', { lastElementChild: { querySelector: () => mockNode() } });
+  runInContext(source + "\n$('add-section').onclick()", h.context);
+  if (disposition === 'switched') current = other;
+  if (disposition === 'removed' || disposition === 'empty' || disposition === 'replaced') {
+    h.context.state.documents = [other];
+    current = disposition === 'empty' ? null : other;
+    if (disposition === 'replaced') {
+      current = structuredClone(h.target);
+      h.context.state.documents.push(current);
+    }
+  }
+  choices[choice]();
+  const permitted = disposition === 'same';
+  assert.equal(refused, !permitted);
+  assert.equal(refreshed, permitted);
+  assert.equal(h.target.draft.sections.length, Number(permitted));
+  assert.equal(other.draft.sections.length, 0);
+  if (disposition === 'replaced') assert.equal(current.draft.sections.length, 0);
+}
+for (const disposition of ['same', 'switched', 'removed', 'empty', 'replaced']) {
+  for (let choice = 0; choice < 7; choice++) checkPicker(pickerSource, disposition, choice);
+}
+assert.throws(() => checkPicker(pickerSource.replace('active() !== target', 'false')
+  .replace('const sections = target.draft.sections;', 'const sections = active().draft.sections;'),
+'switched', 0), assert.AssertionError);
+
+function checkFormGuard(source, open, editedNumber, editedNote, pending, workspaceUnsaved) {
+  const h = harness('same', false, true);
+  const form = runInContext(versionSource + '\nversionForm', h.context)('Save', () => {}, h.target);
+  const number = form.children[0].children[0];
+  const note = form.children[1].children[0];
+  let warning = false;
+  const dialog = h.context.$('dialog');
+  dialog.open = true;
+  dialog.querySelector = () => form.attributes.has('data-version-dirty') ? form : null;
+  Object.assign(h.context, {
+    pendingWorkspaceWrites: new Map(pending ? [[1, 'delete']] : []),
+    workspaceUnsaved, workspaceWritePresentation, workspacePendingLabels: { delete: 'deleting' },
+    warnBeforeUnload() {},
+    addEventListener(event) { assert.equal(event, 'beforeunload'); warning = true; },
+    removeEventListener(event) { assert.equal(event, 'beforeunload'); warning = false; },
+  });
+  runInContext(source, h.context);
+  number.value = editedNumber ? 'v2' : 'v1';
+  note.value = editedNote ? 'Unsaved note' : '';
+  form.input();
+  // Simulate the queue draining and deletion leaving no dirty workspace.
+  dialog.open = open;
+  h.context.state.documents = [];
+  runInContext('showWorkspaceActivity()', h.context);
+  assert.equal(warning, workspaceUnsaved || pending || (open && (editedNumber || editedNote)));
+  number.value = 'v1';
+  note.value = '';
+  form.input();
+  assert.equal(warning, workspaceUnsaved || pending);
+}
+for (let mask = 0; mask < 32; mask++) {
+  checkFormGuard(activitySource, ...Array.from({ length: 5 }, (_, i) => Boolean(mask & (1 << i))));
+}
+assert.throws(() => checkFormGuard(activitySource.replace('workspaceUnsaved || versionInputUnsaved', 'workspaceUnsaved'),
+  true, false, true, false, false), assert.AssertionError);
+assert.throws(() => checkFormGuard(activitySource.replace('dialog.open && ', ''),
+  false, true, false, false, false), assert.AssertionError);
+console.log('35 picker and 32 form-guard states, three mutation controls rejected.');

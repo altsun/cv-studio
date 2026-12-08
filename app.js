@@ -125,7 +125,10 @@ const workspacePendingLabels = {
 };
 
 function showWorkspaceActivity() {
-  const activity = workspaceWritePresentation([...pendingWorkspaceWrites.values()], workspaceUnsaved);
+  const dialog = $('dialog');
+  const versionInputUnsaved = dialog.open && Boolean(dialog.querySelector('[data-version-dirty]'));
+  const activity = workspaceWritePresentation([...pendingWorkspaceWrites.values()],
+    workspaceUnsaved || versionInputUnsaved);
   const pending = $('workspace-pending');
   pending.textContent = activity.kinds.map(kind => translate(workspacePendingLabels[kind])).join(' ');
   pending.hidden = activity.kinds.length === 0;
@@ -831,7 +834,10 @@ function showDialog(title, ...content) {
   heading.id = 'dialog-title';
   $('dialog-body').replaceChildren(heading, ...content, button('Đóng', () => $('dialog').close()));
   if (!dialog.open) dialog.showModal();
+  showWorkspaceActivity();
 }
+
+$('dialog').addEventListener('close', showWorkspaceActivity);
 
 const splitStorageKey = 'cv-studio-split';
 const workspace = $('workspace');
@@ -1063,6 +1069,11 @@ function versionForm(title, onSave, target = active(), cv = target.draft) {
   const unchanged = matchesLatestVersion(target, cv);
   save.formNoValidate = unchanged;
   form.append(label, noteLabel, error, save);
+  const suggested = number.value;
+  form.addEventListener('input', () => {
+    form.toggleAttribute('data-version-dirty', number.value !== suggested || note.value !== '');
+    showWorkspaceActivity();
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (!state.documents.includes(target)) {
@@ -1244,10 +1255,15 @@ $('export').onclick = () => {
 };
 $('save').onclick = () => showDialog('Lưu phiên bản', versionForm('Lưu phiên bản', () => { checkpoint(); persist(); }));
 $('add-section').onclick = () => {
+  const target = active();
   const choices = node('div', undefined, 'actions');
   for (const title of ['Kinh nghiệm', 'Học vấn', 'Kỹ năng', 'Dự án', 'Chứng chỉ', 'Ngoại ngữ', 'Mục tùy chỉnh']) {
     choices.append(button(title, () => {
-      const sections = active().draft.sections;
+      if (!target || active() !== target || !state.documents.includes(target)) {
+        showDialogError('CV đang mở đã thay đổi. Hãy mở lại Thêm mục trên CV muốn chỉnh.');
+        return;
+      }
+      const sections = target.draft.sections;
       sections.push({ title, hidden: false, entries: [emptyEntry()] });
       $('dialog').close();
       refreshEdit([sections.length - 1]);

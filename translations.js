@@ -117,6 +117,7 @@ Gạch đầu dòng|Bullet
 Xóa dòng|Delete entry
 + Thêm dòng|+ Add entry
 Chọn loại mục|Choose a section
+CV đang mở đã thay đổi. Hãy mở lại Thêm mục trên CV muốn chỉnh.|The active resume changed. Open Add section again on the resume you want to edit.
 Kinh nghiệm|Experience
 Học vấn|Education
 Kỹ năng|Skills
