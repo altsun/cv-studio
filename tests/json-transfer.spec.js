@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { planRecovery } from '../tools/backup-recovery.mjs';
+import { partCommitted } from './recovery-observation.mjs';
 
 const cv = name => ({ name, role: '', summary: '', contacts: '', sections: [] });
 const document = name => ({
@@ -56,6 +58,39 @@ test('one-CV JSON transfers a draft and its history without replacing destinatio
   } finally {
     await destination.close();
   }
+});
+
+test('imports successive recovery parts and preserves embedded PDFs in each draft and version', async ({ page }) => {
+  const sourcePDF = marker => 'data:application/pdf;base64,'
+    + Buffer.from('%PDF-1.4\n% synthetic ' + marker + '\n%%EOF\n').toString('base64');
+  const docs = [document('Recovery A'), document('Recovery B')];
+  for (const [i, doc] of docs.entries()) {
+    doc.draft.sourcePDF = sourcePDF('draft-' + i);
+    doc.versions[0].cv.sourcePDF = sourcePDF('version-' + i);
+  }
+  const cap = Math.max(...docs.map(doc => input([doc]).buffer.length));
+  const plan = planRecovery(input(docs).buffer.toString('utf8'), cap);
+  expect(plan.importable).toHaveLength(2);
+  await page.goto('/?lang=en');
+  await expect(page.locator('#status')).toContainText('Saved at');
+  const count = () => page.evaluate(
+    () => JSON.parse(localStorage.getItem('cv-studio-v1')).documents.length,
+  );
+  let expectedCount = await count();
+  expect(expectedCount).toBe(1);
+  for (const part of plan.importable) {
+    expectedCount += part.indices.length;
+    await page.locator('#file').setInputFiles({
+      name: part.file, mimeType: 'application/json', buffer: Buffer.from(part.serialize()),
+    });
+    // Status can still describe the previous import while this part is pending.
+    await expect.poll(async () => partCommitted(await count(), expectedCount)).toBe(true);
+    await expect(page.locator('#status')).toContainText('Imported as a copy');
+  }
+  await page.reload();
+  const actual = await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents);
+  expect(actual).toHaveLength(3);
+  expect(actual.slice(1)).toMatchObject(docs);
 });
 
 test('an import that cannot be stored leaves the current workspace untouched', async ({ page }) => {

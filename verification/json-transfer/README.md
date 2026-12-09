@@ -136,3 +136,35 @@ controls fail. This is bounded to the mocked review UI and its transitions:
 PDF parsing and actual Web Lock timing are not modeled. Browser tests cover
 the shared handler with a text file, using real lock contention for the two
 stale-target cases; the existing PDF integration separately checks parsing.
+
+### Offline recovery split
+
+`node verification/json-transfer/check.mjs` runs the recovery checker against the
+actual splitter. For every list of 1–4 synthetic documents from three payload
+shapes and byte caps around singleton/full thresholds, an independent oracle
+enumerates all ordered partitions of individually eligible CVs. It verifies
+lossless conservation (including duplicate labels/IDs, hidden fields, embedded
+PDF strings and history), eligibility, in-order grouping, minimum number of
+import files, exact UTF-8 byte size and v1 parser acceptance. All **894** states
+passed; three mutants (wrong byte units, dropped oversized records and removed
+history) were rejected.
+
+`npm test` separately exercises real 24 MiB and one-byte-over inputs, a single
+CV whose own embedded PDF strings exceed 24 MiB, disk-based multi-file recovery,
+invalid input, CLI exit status and refusing existing output paths. The proofs
+are finite and do not model malformed hand-written JSON outside the app export
+contract, OS permission enforcement, crashes, actual PDF rendering, browser
+storage capacity or interrupted imports.
+
+The PR branch `fix/offline-cv-backup-recovery` has an exact-branch Vercel
+preview opt-out. The verifier checks the branch opt-out and rejects explicit
+main or wildcard disables, without pinning build settings or unrelated branch
+entries. It neither contacts Vercel nor acts as a deployment gate.
+
+The same command checks **54** bounded single-writer import observations:
+three starting counts, three part sizes, three commit states, and both
+success-text states. The browser regression waits for the exact persisted
+count per part before reloading. The status-only mutant is rejected because
+a previous success message can remain after a later import starts or fails.
+This check does not model another writer changing the count or actual browser
+scheduling.
