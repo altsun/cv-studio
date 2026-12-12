@@ -85,3 +85,9 @@ arbitrary hand-edited JSON. The witness is never needed in local storage.
 Khi đang chờ lưu PDF, ô nhập tạm thời không sửa được; nếu lỗi, giá trị vẫn còn
 và có thể sửa tiếp. Có 40 ca chuyển JSON qua bản cũ: bỏ liên kết thụt lề nếu
 nội dung đã đổi, giữ chữ, thứ tự và phiên bản. Dấu đối chiếu chỉ nằm trong JSON.
+
+Archival preservation is separate from editor normalization: 12 cases verify
+that normal and oversized split parts retain original draft/version metadata
+with matching, absent, or stale body witnesses. The editor still drops
+unverified links on import. A mutant that normalizes records before splitting
+must fail. The result compares JSON values, not whitespace or key formatting.

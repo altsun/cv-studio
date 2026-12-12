@@ -28,6 +28,11 @@ node tools/recover-backup.mjs split "cv-studio-backup-recovery.json" "recovered-
   gốc cho tới khi đã kiểm tra bản phục hồi. Trên Windows, chọn thư mục chỉ
   tài khoản của cậu có quyền đọc; chế độ quyền POSIX không thiết lập ACL Windows.
 
+Bản chia giữ nguyên dữ liệu của mỗi CV trong JSON nguồn, kể cả dữ liệu bố cục.
+Khi nhập một phần, CV Studio kiểm tra dữ liệu bố cục có còn khớp nội dung không.
+Nếu không khớp, ứng dụng giữ nguyên nội dung và bỏ thụt lề chưa xác nhận; tệp
+sao lưu không bị sửa.
+
 ## Nếu chỉ riêng một CV đã quá lớn
 
 Khi một tệp v1 gọn nhất do công cụ xuất cho đúng một CV vẫn quá 24 MiB, chia

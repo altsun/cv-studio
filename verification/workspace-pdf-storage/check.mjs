@@ -268,3 +268,34 @@ const uncheckedParser = json => {
 };
 assert.throws(() => verifyOldEditorRoundTrip(uncheckedParser), assert.AssertionError);
 console.log(`${roundTrips} external backup/edit/split round trips; unbound-index control rejected`);
+
+function verifyArchivalLayout(splitter) {
+  let cases = 0;
+  for (const witness of ['matching', 'absent', 'stale']) {
+    for (const path of ['importable', 'oversized']) for (const snapshot of ['draft', 'version']) {
+      const document = doc('a', [1, 1]);
+      const target = snapshot === 'draft' ? document.draft : document.versions[0].cv;
+      const entry = { title: '', date: '', organization: '', location: '',
+        body: '- New title\n- Parent\n- Child', bulletParents: [[1, 0]] };
+      if (witness !== 'absent') entry.bulletParentsBody =
+        witness === 'matching' ? entry.body : '- Parent\n- Child';
+      target.sections.push({ title: 'Projects', hidden: false, entries: [entry] });
+      const raw = JSON.stringify({ format: 'cv-studio-v1', version: 1, documents: [document] });
+      const plan = splitter(raw, path === 'oversized' ? 72 : undefined);
+      const archived = plan[path][0].serialize();
+      assert.deepEqual(JSON.parse(archived).documents, [document], 'archive partitions without normalization');
+      const importedDoc = parseBackupJSON(archived)[0];
+      const imported = snapshot === 'draft' ? importedDoc.draft : importedDoc.versions[0].cv;
+      assert.equal(imported.sections[0].entries[0].body, entry.body);
+      assert.deepEqual(imported.sections[0].entries[0].bulletParents,
+        witness === 'matching' ? [[1, 0]] : undefined, 'the editor keeps only verified nesting');
+      cases++;
+    }
+  }
+  return cases;
+}
+const archivalCases = verifyArchivalLayout(planRecovery);
+assert.throws(() => verifyArchivalLayout((json, cap) =>
+  planRecovery(JSON.stringify({ format: 'cv-studio-v1', version: 1, documents: parseBackupJSON(json) }), cap)),
+assert.AssertionError);
+console.log(`${archivalCases} archival partition/import cases; premature-normalization control rejected`);

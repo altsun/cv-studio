@@ -193,13 +193,20 @@ export function planBackupDownload(scope, bytes) {
   return { filename: name + (recoveryOnly ? '-recovery.json' : '.json'), recoveryOnly };
 }
 
-export function parseBackupJSON(text, { retainBulletBasis = false } = {}) {
-  const backup = normalizeLegacyBulletParents(JSON.parse(text.replace(/^\uFEFF/u, '')),
-    { requireBulletBasis: true, retainBulletBasis });
-  if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
-  if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
-  return backup.documents;
+function parseBackup(text, archive) {
+  const raw = JSON.parse(text.replace(/^\uFEFF/u, ''));
+  if (raw?.version !== undefined && raw.version !== 1) {
+    throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
+  }
+  // An archive partitions records; only an editor import normalizes what it loads.
+  const checked = normalizeLegacyBulletParents(archive ? structuredClone(raw) : raw,
+    { requireBulletBasis: true });
+  if (!isBackup(checked)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
+  return archive ? raw.documents : checked.documents;
 }
+
+export const parseBackupJSON = text => parseBackup(text, false);
+export const parseBackupArchiveJSON = text => parseBackup(text, true);
 
 // The caller normalizes imported documents and assigns fresh local IDs first.
 export function commitBackupImport(state, imported, write) {
