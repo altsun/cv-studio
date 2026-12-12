@@ -471,11 +471,12 @@ assert.throws(() => checkFormGuard(activitySource.replace('dialog.open && ', '')
 console.log('35 picker and 32 form-guard states, three mutation controls rejected.');
 
 const importReviewSource = sourceBetween('function reviewImport(', "$('documents').addEventListener(");
-function checkImportTarget(source, inputKind, targetState) {
+async function checkImportTarget(source, inputKind, targetState) {
   const target = { id: 'a' };
   const other = { id: 'b' };
   const state = { documents: [target, other], active: 'a' };
   const dialog = mockNode();
+  dialog.open = true;
   let view;
   let form;
   let created;
@@ -490,14 +491,27 @@ function checkImportTarget(source, inputKind, targetState) {
     field: (_label, value, update) => ({
       value, edit(next) { this.value = next; update(next); }, querySelector: () => ({}),
     }),
-    button: (label, click) => ({ label, click }),
+    button: (label, click) => ({ label, click, isConnected: true }),
     showDialog: (title, ...contents) => { view = { title, contents }; },
     showDialogError: () => { errors++; },
     addDocument: doc => { created = doc; },
-    createDocument: (title, cv) => ({ title, cv }),
-    versionForm: (_title, _callback, doc, cv) => {
+    createDocument: (title, cv) => ({ id: 'new', title, cv }),
+    repairDocumentAppearance: doc => doc,
+    withWorkspaceLock: async (kind, callback) => {
+      assert.equal(kind, 'import');
+      return callback();
+    },
+    commitBackupImport,
+    writeLocked: candidate => {
+      created = candidate.documents.find(doc => doc.id === 'new');
+      return 'saved';
+    },
+    completePDFImport: () => {
+      assert.ok(ctx.state.documents.includes(created), 'publish only committed CV');
+    },
+    versionForm: (_title, _callback, doc, cv, pdfImport) => {
       assert.ok(doc, 'never build a form without a resume');
-      form = { doc, cv };
+      form = { doc, cv, pdfImport };
       return form;
     },
     file, initialText, pdf,
@@ -524,6 +538,7 @@ function checkImportTarget(source, inputKind, targetState) {
       assert.equal(form.doc, target);
       assert.equal(form.cv.text, edited);
       assert.equal(form.cv.sourcePDF, pdf ?? undefined);
+      assert.equal(form.pdfImport, Boolean(pdf));
       assert.equal(errors, 0);
       assert.notEqual(view, original);
     } else {
@@ -534,7 +549,7 @@ function checkImportTarget(source, inputKind, targetState) {
     }
   }
   if (targetState !== 'same') {
-    original.contents.find(item => item.label === 'Tạo CV riêng từ tệp').click();
+    await original.contents.find(item => item.label === 'Tạo CV riêng từ tệp').click();
     assert.equal(created.cv.text, edited);
     assert.equal(created.cv.sourcePDF, pdf ?? undefined);
     assert.equal(dialog.closed, true);
@@ -542,14 +557,14 @@ function checkImportTarget(source, inputKind, targetState) {
 }
 for (const kind of ['text', 'text-pdf', 'scan']) {
   for (const mode of ['same', 'switched', 'deleted-other-selected', 'empty', 'replaced', 'no-initial-target']) {
-    checkImportTarget(importReviewSource, kind, mode);
+    await checkImportTarget(importReviewSource, kind, mode);
   }
 }
 const unguarded = importReviewSource.replace('active() !== target || !state.documents.includes(target)', 'false');
-assert.throws(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
-assert.throws(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
+await assert.rejects(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
+await assert.rejects(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
 const dropsEditableOriginal = importReviewSource.replace('if (sourcePDF) cv.sourcePDF', 'if (sourcePDF && !source.trim()) cv.sourcePDF');
-assert.throws(() => checkImportTarget(dropsEditableOriginal, 'text-pdf', 'same'), assert.AssertionError);
+await assert.rejects(() => checkImportTarget(dropsEditableOriginal, 'text-pdf', 'same'), assert.AssertionError);
 console.log('18 import review target states; two unguarded controls and one PDF-loss control rejected.');
 
 const { verifyRecovery, verifyRecoveryPreviewGuard, verifyPartObservation } = await import('./check-recovery.mjs');
