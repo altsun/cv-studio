@@ -2,7 +2,7 @@ import { cp, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { examples } from './examples.js';
 
 const domain = 'https://cv-studio-phi.vercel.app';
-const assets = ['style.css', 'app.js', 'model.js', 'pdf-import.js', 'studio.js', 'translations.js', 'examples.js', 'og.png'];
+const assets = ['style.css', 'app.js', 'model.js', 'bullets.js', 'pdf-import.js', 'studio.js', 'translations.js', 'examples.js', 'og.png'];
 const accents = ['#214c92', '#a44d32', '#39705b'];
 const resumeName = 'Nguyễn Minh Anh';
 

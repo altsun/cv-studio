@@ -131,8 +131,10 @@ extracted text, image-only PDF) and six target states (same, switched, deleted
 with another selected, no remaining CV, same-ID replacement, no initial CV).
 Only the original live and still-selected CV can receive a version. A stale
 action cannot replace the review or discard its edits; creating a separate CV
-still uses the reviewed content. All 18 cases pass and both unguarded negative
-controls fail. This is bounded to the mocked review UI and its transitions:
+still uses the reviewed content. Both destinations retain the unmodified original
+for PDFs, with or without extracted text. All 18 cases pass; both unguarded
+controls and the control dropping the editable PDF's original fail. This is
+bounded to the mocked review UI and its transitions:
 PDF parsing and actual Web Lock timing are not modeled. Browser tests cover
 the shared handler with a text file, using real lock contention for the two
 stale-target cases; the existing PDF integration separately checks parsing.

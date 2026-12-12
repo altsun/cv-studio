@@ -11,6 +11,7 @@ CV Studio is a web app for creating and editing résumés in English or Vietname
 - Start from an industry-specific template or import a PDF.
 - Open the Section outline to find a section or move it directly to a new position.
 - Switch layouts, preview page breaks, and export an A4 PDF.
+- Typed and PDF-imported résumés follow the selected template in the editable preview and new exports. Place the cursor in a bullet and use **Indent bullet** / **Outdent bullet** for one child level. Deleting a parent promotes its children without moving or deleting their text. Newly imported PDFs stay available unchanged under **Original PDF** when saved; older imports that did not store the original cannot reconstruct it. Large originals still count towards the browser storage and backup limits.
 - Save and compare versions, back up your data, and restore it later.
 - Check your résumé against keywords in a job description and share a copy via a link.
 

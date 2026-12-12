@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { changeBulletLevel, remapBulletParents, validBulletParents } from '../../bullets.js';
+
+// Reference state: explicit parent identities, not text positions or inferred padding.
+const ids = ['A', 'B', 'C', 'D', 'E'];
+const raw = { A: '- A', B: '    - B', C: ' • C', D: 'plain D', E: '- E' };
+const bullet = id => id !== 'D';
+const body = rows => rows.map(id => raw[id]).join('\n');
+
+function reference(rows, requested) {
+  const accepted = new Map();
+  let current = null;
+  for (const id of rows) {
+    if (!bullet(id)) current = null;
+    else if (current !== null && current === requested.get(id)) accepted.set(id, current);
+    else current = id;
+  }
+  return accepted;
+}
+
+function lower(rows, parents, index) {
+  const id = rows[index];
+  const previous = rows[index - 1];
+  const links = new Map(parents);
+  if (previous !== undefined && bullet(id) && bullet(previous)
+      && !links.has(id) && ![...links.values()].includes(id)) {
+    links.set(id, links.get(previous) ?? previous);
+  }
+  return reference(rows, links);
+}
+
+function raise(rows, parents, index) {
+  const links = new Map(parents);
+  links.delete(rows[index]);
+  return reference(rows, links);
+}
+
+function indices(rows, parents) {
+  return rows.flatMap((id, i) => parents.has(id) ? [[i, rows.indexOf(parents.get(id))]] : []);
+}
+
+function assertPolicy(rows, got, expected, label) {
+  assert.deepEqual(got, indices(rows, expected), label);
+  assert.deepEqual(validBulletParents(body(rows), got), got, 'canonical projection is idempotent');
+  for (const [child, parent] of got) {
+    assert.ok(parent >= 0 && parent < child);
+    assert.ok(!got.some(([row]) => row === parent), 'no grandchild');
+    assert.ok(bullet(rows[parent]) && bullet(rows[child]));
+  }
+}
+
+const queue = [{ rows: [], parents: new Map() }];
+const keys = new Set(['[[],[]]']);
+function record(rows, parents) {
+  const key = JSON.stringify([rows, indices(rows, parents)]);
+  if (!keys.has(key)) {
+    keys.add(key);
+    queue.push({ rows, parents });
+  }
+}
+let transitions = 0;
+for (let i = 0; i < queue.length; i++) {
+  const { rows, parents } = queue[i];
+  const input = body(rows);
+  const links = indices(rows, parents);
+  const check = (next, got, expected, desc) => {
+    transitions++;
+    assertPolicy(next, got, expected, desc);
+    record(next, expected);
+  };
+  for (let j = 0; j < rows.length; j++) {
+    check(rows, changeBulletLevel(input, links, j, true), lower(rows, parents, j), 'indent');
+    check(rows, changeBulletLevel(input, links, j, false), raise(rows, parents, j), 'outdent');
+    const next = rows.filter((_, k) => k !== j);
+    const at = rows.slice(0, j).reduce((n, id) => n + raw[id].length + 1, 0);
+    const start = j === rows.length - 1 && j > 0 ? at - 1 : at;
+    const end = at + raw[rows[j]].length + (j < rows.length - 1 ? 1 : 0);
+    check(next, remapBulletParents(input, body(next), links, { start, end, type: 'deleteContentBackward' }),
+      reference(next, parents), 'delete (no adopted orphan)');
+  }
+  for (const id of ids.filter(id => !rows.includes(id))) for (let j = 0; j <= rows.length; j++) {
+    const next = rows.toSpliced(j, 0, id);
+    const at = j === rows.length ? input.length : rows.slice(0, j).reduce((n, row) => n + raw[row].length + 1, 0);
+    check(next, remapBulletParents(input, body(next), links, { start: at, end: at, type: 'insertFromPaste' }),
+      reference(next, parents), 'insert (no inferred hierarchy)');
+  }
+}
+const controls = [
+  () => assertPolicy(['A', 'B'], [[1, 0]], new Map(), 'whitespace implies hierarchy'),
+  () => assertPolicy(['A', 'C'], [[1, 0]], new Map(), 'adopt orphan after deleting B'),
+  () => assertPolicy(['A', 'B', 'C'], [[1, 0], [2, 1]], new Map([['B', 'A'], ['C', 'A']]), 'grandchild'),
+  () => assertPolicy(['A', 'D', 'C'], [[2, 0]], new Map(), 'cross prose paragraph'),
+  () => assertPolicy(['A', 'B'], [], new Map([['B', 'A']]), 'drop intentional child'),
+];
+for (const bad of controls) assert.throws(bad, { name: 'AssertionError' });
+console.log(`${keys.size} reachable states, ${transitions} transitions, ${controls.length} invalid controls rejected`);
+
+// Keep preview opt-out narrow: the branch being published must be disabled,
+// without disabling main or using global deployment rules.
+const { readFileSync } = await import('node:fs');
+const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
+const previewBranch = 'fix/consistent-cv-indentation-20261212';
+function previewPolicy(value) {
+  const rules = value.git?.deploymentEnabled;
+  assert.equal(rules?.[previewBranch], false);
+  for (const [pattern, enabled] of Object.entries(rules)) {
+    assert.ok(!/[*?\[\]{}()!]/u.test(pattern), 'no overlapping glob rules');
+    assert.ok(enabled === false ? pattern !== 'main' : pattern !== previewBranch);
+  }
+}
+previewPolicy(config);
+for (const [key, value] of [[previewBranch, true], ['*', true], ['main', false]]) {
+  const weakened = structuredClone(config);
+  weakened.git.deploymentEnabled[key] = value;
+  assert.throws(() => previewPolicy(weakened), { name: 'AssertionError' });
+}

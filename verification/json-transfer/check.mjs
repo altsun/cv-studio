@@ -523,7 +523,7 @@ function checkImportTarget(source, inputKind, targetState) {
     if (targetState === 'same') {
       assert.equal(form.doc, target);
       assert.equal(form.cv.text, edited);
-      assert.equal(form.cv.sourcePDF, inputKind === 'scan' ? pdf : undefined);
+      assert.equal(form.cv.sourcePDF, pdf ?? undefined);
       assert.equal(errors, 0);
       assert.notEqual(view, original);
     } else {
@@ -536,7 +536,7 @@ function checkImportTarget(source, inputKind, targetState) {
   if (targetState !== 'same') {
     original.contents.find(item => item.label === 'Tạo CV riêng từ tệp').click();
     assert.equal(created.cv.text, edited);
-    assert.equal(created.cv.sourcePDF, inputKind === 'scan' ? pdf : undefined);
+    assert.equal(created.cv.sourcePDF, pdf ?? undefined);
     assert.equal(dialog.closed, true);
   }
 }
@@ -548,7 +548,9 @@ for (const kind of ['text', 'text-pdf', 'scan']) {
 const unguarded = importReviewSource.replace('active() !== target || !state.documents.includes(target)', 'false');
 assert.throws(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
 assert.throws(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
-console.log('18 import review target states; two unguarded controls rejected.');
+const dropsEditableOriginal = importReviewSource.replace('if (sourcePDF) cv.sourcePDF', 'if (sourcePDF && !source.trim()) cv.sourcePDF');
+assert.throws(() => checkImportTarget(dropsEditableOriginal, 'text-pdf', 'same'), assert.AssertionError);
+console.log('18 import review target states; two unguarded controls and one PDF-loss control rejected.');
 
 const { verifyRecovery, verifyRecoveryPreviewGuard, verifyPartObservation } = await import('./check-recovery.mjs');
 const recovery = verifyRecovery();

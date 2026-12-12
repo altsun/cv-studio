@@ -1,3 +1,4 @@
+import { bodyLines, bulletContent, changeBulletLevel, remapBulletParents, validBulletParents } from './bullets.js';
 import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
 import { extractPDFPage } from './pdf-import.js';
@@ -91,6 +92,7 @@ function reorder(handle, target, items, index, renderMoved) {
 }
 
 const editablePreviews = new WeakSet();
+const originalPreviews = new WeakSet();
 let displayedCV;
 let displayingOriginalPDF = false;
 const active = () => state.documents.find(doc => doc.id === state.active);
@@ -193,6 +195,7 @@ function field(label, value, update, multiline = false) {
       checkpoint();
       persist();
       editablePreviews.add(active().draft);
+      originalPreviews.delete(active().draft);
       renderPreview(active().draft);
     }
   });
@@ -252,7 +255,7 @@ function renderEditor(openSections = []) {
     $('documents').selectedOptions[0].textContent = doc.label || 'CV chưa đặt tên';
   });
   titleSlot.replaceChildren(resumeName);
-  fields.replaceChildren(addAppearance(cv, () => { checkpoint(); persist(); editablePreviews.add(cv); renderPreview(cv); }), basic);
+  fields.replaceChildren(addAppearance(cv, () => { checkpoint(); persist(); editablePreviews.add(cv); originalPreviews.delete(cv); renderPreview(cv); }), basic);
 
   cv.sections.forEach((section, index) => {
     const card = node('details', undefined, 'card');
@@ -301,12 +304,34 @@ function renderEditor(openSections = []) {
         if (form[key] || entry[key]) organization.append(bind(form[key] ?? genericEntryForm[key], entry, key));
       }
       const extras = Object.keys(entryDetails).filter(key => sectionDetailKeys[kind]?.includes(key) || entry[key]);
-      const body = bind(form.body, entry, 'body', true);
+      let selection;
+      const saveParents = parents => {
+        if (parents.length) entry.bulletParents = parents;
+        else delete entry.bulletParents;
+      };
+      const body = field(form.body, entry.body, value => {
+        saveParents(remapBulletParents(entry.body, value, entry.bulletParents, selection));
+        selection = undefined;
+        entry.body = value;
+      }, true);
       const input = body.querySelector('textarea');
+      input.addEventListener('beforeinput', event => {
+        selection = { start: input.selectionStart, end: input.selectionEnd, type: event.inputType };
+      });
+      const setLevel = deeper => {
+        const line = bodyLines(input.value.slice(0, input.selectionStart)).length - 1;
+        const next = changeBulletLevel(entry.body, entry.bulletParents, line, deeper);
+        if (JSON.stringify(next) !== JSON.stringify(entry.bulletParents ?? [])) {
+          saveParents(next);
+          input.dispatchEvent(new Event('input'));
+        }
+        input.focus();
+      };
       const toolbar = node('div', undefined, 'actions');
       const mark = (before, after = '') => {
         const { selectionStart, selectionEnd, value } = input;
         const start = after ? selectionStart : (selectionStart ? value.lastIndexOf('\n', selectionStart - 1) + 1 : 0);
+        selection = { start, end: selectionEnd, type: 'insertText' };
         input.setRangeText(before + value.slice(start, selectionEnd) + after, start, selectionEnd, 'select');
         input.dispatchEvent(new Event('input'));
         input.focus();
@@ -322,7 +347,8 @@ function renderEditor(openSections = []) {
       item.append(titleRow);
       if (organization.childElementCount) item.append(organization);
       for (const key of extras) item.append(bind(entryDetails[key], entry, key));
-      toolbar.append(button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')));
+      toolbar.append(button('In đậm', () => mark('**', '**')), button('Gạch đầu dòng', () => mark('- ')),
+        button('Thụt vào', () => setLevel(true)), button('Thụt ra', () => setLevel(false)));
       item.append(toolbar, body);
       item.append(button('Xóa dòng', () => {
           if (confirm('Xóa dòng này khỏi bản nháp?')) {
@@ -601,7 +627,17 @@ function paginatePreview(paper, content) {
           }
           for (const part of child.matches('ul') ? child.children : [child]) {
             const partPath = part === child ? path : [...path, child];
-            place([...pending, [partPath, part]]);
+            const nested = part.lastElementChild?.matches('.cv-sub-bullets') ? part.lastElementChild : null;
+            if (nested?.children.length) {
+              const [label] = part.children;
+              const rootPath = [...partPath, part];
+              const childPath = [...rootPath, nested];
+              const [first, ...rest] = nested.children;
+              place([...pending, [rootPath, label], [childPath, first]]);
+              for (const item of rest) place([[childPath, item]]);
+            } else {
+              place([...pending, [partPath, part]]);
+            }
             pending = [];
           }
         }
@@ -635,7 +671,7 @@ function setPageCount(pages) {
     : ' A4 ' + (pages === 1 ? 'page' : 'pages') + (pages > 2 ? ' · Resume exceeds 2 pages' : ''));
 }
 
-function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreviews.has(cv), paginate = true) {
+function renderPreview(cv, original = Boolean(cv?.sourcePDF) && (originalPreviews.has(cv) || (!cv.pdfLayout && !editablePreviews.has(cv))), paginate = true) {
   reflowPreview = undefined;
   displayedCV = cv;
   displayingOriginalPDF = original;
@@ -665,8 +701,12 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
   }
   if (cv.sourcePDF) {
     controls.append(button(original ? 'Bản chỉnh sửa' : 'PDF gốc', () => {
-      if (original) editablePreviews.add(cv);
-      else editablePreviews.delete(cv);
+      if (original) {
+        originalPreviews.delete(cv);
+        editablePreviews.add(cv);
+      } else {
+        originalPreviews.add(cv);
+      }
       renderPreview(cv);
     }));
   }
@@ -695,7 +735,7 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
     const block = node('section', undefined, 'cv-section');
     block.append(Object.assign(node('h2'), { textContent: section.title }));
     for (const entry of entries) {
-      const item = node('div', undefined, cv.pdfLayout ? 'cv-entry pdf-entry' : 'cv-entry');
+      const item = node('div', undefined, 'cv-entry');
       block.append(item);
       const compactLanguage = isLanguageSection(section) && !entry.organization && !entry.location;
       if (compactLanguage && (entry.title || entry.date)) {
@@ -728,33 +768,48 @@ function renderPreview(cv, original = Boolean(cv?.sourcePDF) && !editablePreview
         item.append(paragraph);
       }
       let list;
-      let listIndent;
-      for (const line of entry.body.split('\n')) {
-        const indent = cv.pdfLayout ? /^ */u.exec(line)[0].length : 0;
-        const bullet = /^\s*[-•]\s+/u.test(line);
-        if (bullet && (!list || listIndent !== indent)) {
-          list = node('ul');
-          if (cv.pdfLayout) list.style.paddingInlineStart = indent * 0.25 + 'em';
-          listIndent = indent;
-          item.append(list);
+      let previousRoot;
+      const parents = new Map(validBulletParents(entry.body, entry.bulletParents));
+      for (const [lineIndex, line] of bodyLines(entry.body).entries()) {
+        const bullet = bulletContent(line);
+        if (bullet !== null) {
+          if (!list) {
+            list = node('ul');
+            item.append(list);
+          }
+          const row = node('li');
+          const label = node('span', undefined, 'cv-bullet-text');
+          inline(label, bullet);
+          row.append(label);
+          if (parents.has(lineIndex)) {
+            if (!previousRoot.sublist) {
+              previousRoot.sublist = node('ul', undefined, 'cv-sub-bullets');
+              previousRoot.row.append(previousRoot.sublist);
+            }
+            previousRoot.sublist.append(row);
+          } else {
+            list.append(row);
+            previousRoot = { row };
+          }
+          continue;
         }
-        if (!bullet) list = null;
+        list = null;
+        previousRoot = undefined;
         if (!line.trim()) continue;
-        const paragraph = node(bullet ? 'li' : 'p', undefined, bullet ? '' : 'item-text');
-        const content = bullet ? line.replace(/^\s*[-•]\s+/u, '') : line;
+        const paragraph = node('p', undefined, 'item-text');
+        const content = line.trimStart();
         const tab = cv.pdfLayout ? content.indexOf('\t') : -1;
-        if (cv.pdfLayout && !bullet) paragraph.style.paddingInlineStart = indent * 0.25 + 'em';
-        if (tab >= 0 && !bullet) {
-          paragraph.classList.add('cv-line');
+        if (tab >= 0) {
+          paragraph.classList.add('cv-line', 'pdf-body-line');
           const left = node('span');
           const right = node('span');
           inline(left, content.slice(0, tab).trim());
           inline(right, content.slice(tab + 1));
           paragraph.append(left, right);
         } else {
-          inline(paragraph, cv.pdfLayout ? content.trimStart() : content);
+          inline(paragraph, content);
         }
-        (bullet ? list : item).append(paragraph);
+        item.append(paragraph);
       }
     }
     content.append(block);
@@ -787,6 +842,7 @@ function applyPreviewScale() {
 
 function refreshEdit(openSections) {
   editablePreviews.add(active().draft);
+  originalPreviews.delete(active().draft);
   refresh(openSections);
 }
 
@@ -1193,7 +1249,7 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
   if (!text.trim() && !sourcePDF) throw new Error('Không tìm thấy văn bản trong tệp.');
   const importedCV = () => {
     const cv = fromText(source, isPDF && Boolean(source.trim()));
-    if (sourcePDF && !source.trim()) cv.sourcePDF = sourcePDF;
+    if (sourcePDF) cv.sourcePDF = sourcePDF;
     return cv;
   };
   let source = text;
@@ -1331,7 +1387,7 @@ $('file').onchange = async event => {
       status('Đang đọc tệp…');
       if (isPDF) {
         const text = await pdfText(file);
-        reviewImport(file, text, text.trim() ? undefined : await readPDFSource(file), true);
+        reviewImport(file, text, await readPDFSource(file), true);
       } else {
         reviewImport(file, await file.text());
       }

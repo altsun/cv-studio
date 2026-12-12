@@ -1,3 +1,4 @@
+import { validBulletParents } from './bullets.js';
 import { translate } from './translations.js';
 
 export const BACKUP_FORMAT = 'cv-studio-v1';
@@ -51,7 +52,7 @@ export function entryDetailLines(entry) {
 function repairLanguages(cv) {
   for (const section of cv.sections.filter(isLanguageSection)) {
     section.entries = section.entries.flatMap(entry => {
-      if (!entry.body.trim() || entry.title || entry.date || entry.organization || entry.location
+      if (!entry.body.trim() || entry.bulletParents?.length || entry.title || entry.date || entry.organization || entry.location
         || Object.keys(entryDetails).some(key => entry[key])) return [entry];
       const parts = entry.body.trim().split(/\s*[\u2022\u25cf]\s*|\r?\n/u);
       const rows = parts.map(part => /^(?:-\s+)?\*\*([^*\n]+)\*\*\s*\(([^()\n]+)\)$/u.exec(part.trim()));
@@ -73,8 +74,12 @@ export function visibleSections(cv) {
   const entryKeys = Object.keys(emptyEntry());
   const detailKeys = Object.keys(entryDetails);
   return cv.sections.filter(section => !section.hidden).flatMap(section => {
-    const entries = section.entries.map(entry =>
-      Object.fromEntries([...entryKeys, ...detailKeys.filter(key => key in entry)].map(key => [key, entry[key]])))
+    const entries = section.entries.map(entry => {
+      const projected = Object.fromEntries([...entryKeys, ...detailKeys.filter(key => key in entry)].map(key => [key, entry[key]]));
+      const parents = validBulletParents(entry.body, entry.bulletParents);
+      if (parents.length) projected.bulletParents = parents;
+      return projected;
+    })
       .filter(entry => Object.values(entry).some(value => typeof value === 'string' && value.trim()));
     if (!entries.length) return [];
     const visible = { title: section.title, hidden: false, entries };
@@ -126,7 +131,11 @@ export function isCV(cv) {
       && cv.sourcePDF.startsWith('data:application/pdf;base64,'))) && Array.isArray(cv.sections) && (cv.appearance === undefined || (cv.appearance && typeof cv.appearance === 'object' && !Array.isArray(cv.appearance)))
     && cv.sections.every(section => hasStrings(section, ['title']) && typeof section.hidden === 'boolean'
       && Array.isArray(section.entries) && section.entries.every(entry => hasStrings(entry, Object.keys(emptyEntry()))
-        && Object.keys(entryDetails).every(key => !(key in entry) || typeof entry[key] === 'string')));
+        && Object.keys(entryDetails).every(key => !(key in entry) || typeof entry[key] === 'string')
+        && (entry.bulletParents === undefined || (Array.isArray(entry.bulletParents)
+          && entry.bulletParents.length <= entry.body.length
+          && entry.bulletParents.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isSafeInteger))
+          && validBulletParents(entry.body, entry.bulletParents).length === entry.bulletParents.length))));
 }
 
 export function isBackup(backup) {

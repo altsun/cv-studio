@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { extractPDFPage } from './pdf-import.js';
-import { createDocument, fromText, isBackup, isLanguageSection, jobMatch, matchesLatestVersion, repairDocumentLanguages, saveVersion, suggestVersion, visibleSections } from './model.js';
+import { createBackupJSON, createDocument, emptyCV, fromText, isBackup, isLanguageSection, jobMatch, matchesLatestVersion, repairDocumentLanguages, saveVersion, suggestVersion, visibleSections } from './model.js';
 
 test('legacy language lists split into editable rows without discarding free text', () => {
   const doc = createDocument('CV');
@@ -382,4 +382,42 @@ test('outline move targets final position without dropping other open sections',
   assert.deepEqual(planSectionMove(4, 0, 3, [1]), { order: [1, 2, 3, 0], opened: [0, 3] });
   assert.deepEqual(planSectionMove(4, 3, 1, [1]), { order: [0, 3, 1, 2], opened: [1, 2] });
   for (const to of [-1, 0, 1.5, 4, NaN]) assert.equal(planSectionMove(4, 0, to), null);
+});
+
+test('intentional bullet links survive draft/version, backup, and share projection without exposing the PDF', async () => {
+  const cv = emptyCV();
+  cv.sourcePDF = 'data:application/pdf;base64,AA==';
+  cv.pdfLayout = true;
+  cv.sections[0].entries.push({
+    title: '', date: '', organization: '', location: '',
+    body: '- Parent\n        - Child', bulletParents: [[1, 0]],
+  });
+  const document = createDocument('Synthetic only', cv);
+  saveVersion(document, 'v1', '');
+  const backup = JSON.parse(createBackupJSON({ active: document.id, documents: [document] }, 'active'));
+  assert.ok(isBackup(backup));
+  const { sharePayload } = await import('./studio.js');
+  const shared = sharePayload(document.draft);
+  assert.deepEqual(shared.sections[0].entries[0].bulletParents, [[1, 0]]);
+  assert.equal(Object.hasOwn(shared, 'sourcePDF'), false);
+  assert.equal(backup.documents[0].versions[0].cv.sourcePDF, cv.sourcePDF);
+  backup.documents[0].draft.sections[0].entries[0].bulletParents = [[1, 1]];
+  assert.equal(isBackup(backup), false);
+});
+
+test('bullet metadata follows in-line edits, not guessed whitespace or an ambiguous duplicate parent', async () => {
+  const { remapBulletParents, validBulletParents, changeBulletLevel } = await import('./bullets.js');
+  const body = '- Parent\n- Parent\n   - Child';
+  const links = [[2, 1]];
+  assert.deepEqual(validBulletParents(body), []);
+  assert.deepEqual(changeBulletLevel(body, [], 2, true), links);
+  const start = body.indexOf('\n') + 1;
+  const end = body.indexOf('\n', start) + 1;
+  const next = body.slice(0, start) + body.slice(end);
+  assert.deepEqual(remapBulletParents(body, next, links, { start, end, type: 'deleteContentBackward' }), []);
+  assert.deepEqual(remapBulletParents(body, next, links), []);
+  const typo = body.indexOf('Parent', start) + 1;
+  assert.deepEqual(remapBulletParents(body, body.slice(0, typo) + 'l' + body.slice(typo), links,
+    { start: typo, end: typo, type: 'insertText' }), links);
+  assert.deepEqual(validBulletParents(body.replaceAll('\n', '\r\n'), links), links);
 });

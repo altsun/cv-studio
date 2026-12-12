@@ -113,6 +113,8 @@ Ngành học|Field of study
 Dòng lên|Move entry up
 Dòng xuống|Move entry down
 In đậm|Bold
+Thụt vào|Indent bullet
+Thụt ra|Outdent bullet
 Gạch đầu dòng|Bullet
 Xóa dòng|Delete entry
 + Thêm dòng|+ Add entry

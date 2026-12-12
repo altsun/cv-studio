@@ -5,7 +5,8 @@
   "git": {
     "deploymentEnabled": {
       "fix/share-visible-cv-20261125": false,
-      "fix/offline-cv-backup-recovery": false
+      "fix/offline-cv-backup-recovery": false,
+      "fix/consistent-cv-indentation-20261212": false
     }
   }
 }
