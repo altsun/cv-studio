@@ -150,7 +150,12 @@ export function createBackupJSON(state, scope) {
   if (scope !== 'active' && scope !== 'all') throw new TypeError('Unknown backup scope');
   const active = scope === 'active' ? state.documents.find(doc => doc.id === state.active) : null;
   const documents = scope === 'all' ? state.documents : active ? [active] : [];
-  return documents.length ? JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }) : null;
+  if (!documents.length) return null;
+  // Older editors retain unknown entry metadata, but do not update bullet links.
+  // Attach an exact body witness only to external backups, not local storage.
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }, (_key, value) =>
+    typeof value?.body === 'string' && Array.isArray(value.bulletParents) && value.bulletParents.length
+      ? { ...value, bulletParentsBody: value.body } : value);
 }
 
 // Recovery bytes and the editable session are independent export scopes.
@@ -188,8 +193,9 @@ export function planBackupDownload(scope, bytes) {
   return { filename: name + (recoveryOnly ? '-recovery.json' : '.json'), recoveryOnly };
 }
 
-export function parseBackupJSON(text) {
-  const backup = normalizeLegacyBulletParents(JSON.parse(text.replace(/^\uFEFF/u, '')));
+export function parseBackupJSON(text, { retainBulletBasis = false } = {}) {
+  const backup = normalizeLegacyBulletParents(JSON.parse(text.replace(/^\uFEFF/u, '')),
+    { requireBulletBasis: true, retainBulletBasis });
   if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
   if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
   return backup.documents;

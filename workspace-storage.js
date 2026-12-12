@@ -86,8 +86,9 @@ export function writeIsolatedWorkspace(storage, expected, next) {
 }
 
 // Older clients may have edited v1 bodies without updating optional layout
-// links. Strip only links that no longer form a valid hierarchy, not the text.
-export function normalizeLegacyBulletParents(value) {
+// links. External backups require an exact witness of the original body.
+// Preserve the body even if the links can no longer be trusted.
+export function normalizeLegacyBulletParents(value, { requireBulletBasis = false, retainBulletBasis = false } = {}) {
   if (!Array.isArray(value?.documents)) return value;
   for (const doc of value.documents) {
     if (!doc || !Array.isArray(doc.versions)) continue;
@@ -96,10 +97,20 @@ export function normalizeLegacyBulletParents(value) {
       for (const section of cv.sections) {
         if (!Array.isArray(section?.entries)) continue;
         for (const entry of section.entries) {
-          if (!entry || typeof entry.body !== 'string' || !Object.hasOwn(entry, 'bulletParents')) continue;
-          const parents = validBulletParents(entry.body, entry.bulletParents);
+          if (!entry || typeof entry.body !== 'string') continue;
+          const hasBasis = Object.hasOwn(entry, 'bulletParentsBody');
+          const matchingBasis = entry.bulletParentsBody === entry.body;
+          if (!retainBulletBasis || !matchingBasis || !Object.hasOwn(entry, 'bulletParents')) {
+            delete entry.bulletParentsBody;
+          }
+          if (!Object.hasOwn(entry, 'bulletParents')) continue;
+          const parents = (requireBulletBasis || hasBasis) && !matchingBasis
+            ? [] : validBulletParents(entry.body, entry.bulletParents);
           if (parents.length) entry.bulletParents = parents;
-          else delete entry.bulletParents;
+          else {
+            delete entry.bulletParents;
+            delete entry.bulletParentsBody;
+          }
         }
       }
     }

@@ -64,3 +64,24 @@ assumes a shared lock, synchronous compare-and-write, and atomic Storage writes;
 it does not prove native quota limits, restoration into an older build, or
 what survives browser eviction. / Kiểm tra 96 trạng thái xuất và 24 trạng thái
 nhập PDF; loại ba đối chứng sai. Không khẳng định hạn mức mọi trình duyệt.
+
+## PDF inputs while saving and v1 rollback edits
+
+For PDF commits, controls containing submitted values stay disabled while the
+shared lock is pending and become editable again after failure, without
+clearing the submitted values. Browser tests hold a real lock while attempting
+both a new CV and a version, then simulate a refused write. The JSON-transfer
+handler checker explores four version outcomes and rejects a weakened input
+freeze; it also checks the creation review field while queued.
+
+The external v1 JSON carries an exact body witness for entries with nesting.
+The checker covers 40 round trips with draft and saved-version edits, duplicate
+labels, and direct or split JSON. A matching witness retains valid links;
+an edited body drops its links rather than guessing the parent. The check
+rejects a variant that trusts indices without the old body. It assumes an
+older editor preserves the witness or drops it, not that it can authenticate
+arbitrary hand-edited JSON. The witness is never needed in local storage.
+
+Khi đang chờ lưu PDF, ô nhập tạm thời không sửa được; nếu lỗi, giá trị vẫn còn
+và có thể sửa tiếp. Có 40 ca chuyển JSON qua bản cũ: bỏ liên kết thụt lề nếu
+nội dung đã đổi, giữ chữ, thứ tự và phiên bản. Dấu đối chiếu chỉ nằm trong JSON.

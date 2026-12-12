@@ -14,7 +14,7 @@ export function planRecovery(text, cap = BACKUP_MAX_BYTES) {
   if (!Number.isSafeInteger(cap) || cap < envelopeBytes || cap > BACKUP_MAX_BYTES) {
     throw new RangeError('Invalid recovery byte limit.');
   }
-  const documents = parseBackupJSON(text);
+  const documents = parseBackupJSON(text, { retainBulletBasis: true });
   const groups = [];
   const blocked = [];
   let part = [];

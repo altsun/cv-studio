@@ -1161,6 +1161,7 @@ function versionForm(title, onSave, target = active(), cv = target.draft, pdfImp
     }
     if (save.disabled) return;
     save.disabled = true;
+    if (pdfImport) number.disabled = note.disabled = true;
     try {
       const label = number.value;
       const memo = note.value.trim();
@@ -1188,6 +1189,7 @@ function versionForm(title, onSave, target = active(), cv = target.draft, pdfImp
     } catch (failure) {
       error.textContent = failure.message;
     } finally {
+      if (pdfImport) number.disabled = note.disabled = false;
       save.disabled = false;
     }
   });
@@ -1311,15 +1313,17 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
   const title = file.name.replace(/\.[^.]+$/u, '');
   const target = active();
   const review = field('Rà soát văn bản trích xuất', source, value => { source = value; }, true);
-  review.querySelector('textarea').rows = 9;
+  const reviewText = review.querySelector('textarea');
+  reviewText.rows = 9;
   const create = button('Tạo CV riêng từ tệp', async () => {
+    if (create.disabled) return;
     const doc = createDocument(title, importedCV());
     if (!isPDF) {
       $('dialog').close();
       addDocument(doc);
       return;
     }
-    create.disabled = true;
+    create.disabled = reviewText.disabled = true;
     try {
       const outcome = await withWorkspaceLock('import', () => {
         if (!create.isConnected || !$('dialog').open) return 'cancelled';
@@ -1339,7 +1343,7 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
       $('dialog').close();
       completePDFImport();
     } finally {
-      create.disabled = false;
+      create.disabled = reviewText.disabled = false;
     }
   }, true);
   showDialog('Rà soát CV nhập',
@@ -1350,6 +1354,7 @@ function reviewImport(file, text, sourcePDF, isPDF = false) {
     review,
     create,
     ...(target ? [button('Thêm phiên bản vào CV đang mở', () => {
+      if (create.disabled) return;
       if (active() !== target || !state.documents.includes(target)) {
         showDialogError('CV dùng để nhập phiên bản đã thay đổi. Văn bản vẫn ở đây; hãy chọn tạo CV riêng từ tệp.');
         return;

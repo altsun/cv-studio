@@ -470,12 +470,50 @@ assert.throws(() => checkFormGuard(activitySource.replace('dialog.open && ', '')
   false, true, false, false, false), assert.AssertionError);
 console.log('35 picker and 32 form-guard states, three mutation controls rejected.');
 
+async function checkPDFFieldLock(source, result) {
+  const h = harness('same', false, true);
+  const dialog = h.context.$('dialog');
+  dialog.open = true;
+  const original = ['v2', 'note kept'];
+  let committed = false;
+  Object.assign(h.context, {
+    pdfImportFailure: outcome => outcome,
+    commitImportedVersion(_state, target, name, note) {
+      assert.equal(target, h.target);
+      assert.deepEqual([name, note], original);
+      committed = result === 'saved';
+      return result;
+    },
+  });
+  const form = runInContext(source + '\nversionForm', h.context)(
+    'Save PDF', () => {}, h.target, {}, true);
+  form.isConnected = true;
+  const fields = [form.children[0].children[0], form.children[1].children[0]];
+  fields.forEach((field, i) => { field.value = original[i]; });
+  const pending = form.submit({ preventDefault() {} });
+  assert(fields.every(field => field.disabled === true));
+  assert.equal(h.queue.length, 1);
+  h.queue.shift()();
+  await pending;
+  assert(fields.every(field => field.disabled === false));
+  assert.deepEqual(fields.map(field => field.value), original);
+  assert.equal(committed, result === 'saved');
+  assert.equal(Boolean(dialog.closed), committed);
+}
+for (const result of ['saved', 'unavailable', 'conflict', 'unreadable']) {
+  await checkPDFFieldLock(versionSource, result);
+}
+await assert.rejects(() => checkPDFFieldLock(versionSource.replace(
+  'if (pdfImport) number.disabled = note.disabled = true;', ''), 'saved'), assert.AssertionError);
+console.log('4 queued PDF version outcomes; editable-during-save control rejected.');
+
 const importReviewSource = sourceBetween('function reviewImport(', "$('documents').addEventListener(");
 async function checkImportTarget(source, inputKind, targetState) {
   const target = { id: 'a' };
   const other = { id: 'b' };
   const state = { documents: [target, other], active: 'a' };
   const dialog = mockNode();
+  const reviewText = { disabled: false };
   dialog.open = true;
   let view;
   let form;
@@ -489,7 +527,7 @@ async function checkImportTarget(source, inputKind, targetState) {
     state, $: () => dialog, active: () => state.documents.find(doc => doc.id === state.active),
     node: mockNode, fromText: text => ({ text }),
     field: (_label, value, update) => ({
-      value, edit(next) { this.value = next; update(next); }, querySelector: () => ({}),
+      value, edit(next) { this.value = next; update(next); }, querySelector: () => reviewText,
     }),
     button: (label, click) => ({ label, click, isConnected: true }),
     showDialog: (title, ...contents) => { view = { title, contents }; },
@@ -499,6 +537,7 @@ async function checkImportTarget(source, inputKind, targetState) {
     repairDocumentAppearance: doc => doc,
     withWorkspaceLock: async (kind, callback) => {
       assert.equal(kind, 'import');
+      assert.equal(reviewText.disabled, true, 'source frozen while queued');
       return callback();
     },
     commitBackupImport,
@@ -550,6 +589,7 @@ async function checkImportTarget(source, inputKind, targetState) {
   }
   if (targetState !== 'same') {
     await original.contents.find(item => item.label === 'Tạo CV riêng từ tệp').click();
+    assert.equal(reviewText.disabled, false, 'source released after settlement');
     assert.equal(created.cv.text, edited);
     assert.equal(created.cv.sourcePDF, pdf ?? undefined);
     assert.equal(dialog.closed, true);
@@ -563,9 +603,12 @@ for (const kind of ['text', 'text-pdf', 'scan']) {
 const unguarded = importReviewSource.replace('active() !== target || !state.documents.includes(target)', 'false');
 await assert.rejects(() => checkImportTarget(unguarded, 'text', 'empty'), assert.AssertionError);
 await assert.rejects(() => checkImportTarget(unguarded, 'text-pdf', 'switched'), assert.AssertionError);
+const editableReview = importReviewSource.replace(
+  'create.disabled = reviewText.disabled = true;', 'create.disabled = true;');
+await assert.rejects(() => checkImportTarget(editableReview, 'text-pdf', 'switched'), assert.AssertionError);
 const dropsEditableOriginal = importReviewSource.replace('if (sourcePDF) cv.sourcePDF', 'if (sourcePDF && !source.trim()) cv.sourcePDF');
 await assert.rejects(() => checkImportTarget(dropsEditableOriginal, 'text-pdf', 'same'), assert.AssertionError);
-console.log('18 import review target states; two unguarded controls and one PDF-loss control rejected.');
+console.log('18 import review target states; two unguarded, one editable-during-save and one PDF-loss control rejected.');
 
 const { verifyRecovery, verifyRecoveryPreviewGuard, verifyPartObservation } = await import('./check-recovery.mjs');
 const recovery = verifyRecovery();

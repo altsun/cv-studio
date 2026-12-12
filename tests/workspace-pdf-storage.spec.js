@@ -158,7 +158,7 @@ function readableSyntheticPDF() {
 }
 
 for (const importAsVersion of [false, true]) {
-  test('a rejected PDF ' + (importAsVersion ? 'version' : 'resume') + ' does not block unrelated autosaves', async ({ page }) => {
+  test('a rejected PDF ' + (importAsVersion ? 'version' : 'resume') + ' does not block unrelated autosaves', async ({ page, context }) => {
     await page.addInitScript(() => {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
@@ -177,12 +177,40 @@ for (const importAsVersion of [false, true]) {
     });
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('textarea')).toHaveValue(/Synthetic PDF only/);
-    if (importAsVersion) {
-      await dialog.getByRole('button', { name: /add.*version/i }).click();
-      await dialog.getByLabel('Version name').fill('v-failed');
-      await dialog.getByRole('button', { name: /save.*import/i }).click();
-    } else await dialog.getByRole('button', { name: /create.*resume/i }).click();
+    const holder = await context.newPage();
+    await holder.goto(page.url());
+    await expect(holder.locator('#status')).toContainText('Saved at');
+    await holder.evaluate(() => new Promise(started => {
+      void navigator.locks.request('cv-studio-v1:write', () => new Promise(release => {
+        window.releasePDFTestLock = release;
+        started();
+      }));
+    }));
+    let controls;
+    try {
+      if (importAsVersion) {
+        await dialog.getByRole('button', { name: /add.*version/i }).click();
+        const number = dialog.getByLabel('Version name');
+        const note = dialog.getByLabel('Notes', { exact: true });
+        await number.fill('v-failed');
+        await note.fill('Keep this note');
+        await dialog.getByRole('button', { name: /save.*import/i }).click();
+        controls = [number, note];
+      } else {
+        controls = [dialog.locator('textarea')];
+        await dialog.getByRole('button', { name: /create.*resume/i }).click();
+      }
+      for (const control of controls) await expect(control).toBeDisabled();
+    } finally {
+      await holder.evaluate(() => window.releasePDFTestLock());
+      await holder.close();
+    }
     await expect(dialog.getByRole('alert')).toContainText('Could not save the original PDF');
+    for (const control of controls) await expect(control).toBeEnabled();
+    if (importAsVersion) {
+      await expect(controls[0]).toHaveValue('v-failed');
+      await expect(controls[1]).toHaveValue('Keep this note');
+    } else await expect(controls[0]).toHaveValue(/Synthetic PDF only/);
     expect(await read()).toBe(before);
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByLabel('Full name').fill('Still editable');

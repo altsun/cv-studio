@@ -37,6 +37,8 @@ The new editor stores its workspace separately from older builds. On first open 
 
 The 24 MiB picker limit is separate from browser storage quota. A v1 backup below that limit may still fail in an older build because that build stores a copy of the original in every version. Check that your CV and versions reopen after restoring before removing the backup. The splitter cannot divide one CV's history across files. If saving a newly imported PDF fails, it does not add the CV or version to the workspace; keep the source PDF and free space or try another browser.
 
+A v1 backup retains nested bullets if their entry text is unchanged. If an older editor changes the text or drops the matching body information, importing the file keeps every line and flattens that entry’s nesting rather than attaching bullets to the wrong heading. The extra backup text does not count toward local browser storage.
+
 To split an oversized recovery backup offline without losing drafts, versions, or original PDFs, see [Backup recovery](docs/backup-recovery.md).
 
 ## Contributing

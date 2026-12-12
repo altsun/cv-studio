@@ -212,3 +212,59 @@ assert.throws(() => verifyPDFTransaction((state, target, label, note, cv, write)
 assert.throws(() => verifyPDFTransaction(commitImportedVersion,
   (state, docs, write) => commitBackupImport(state, docs, next => { write(next); return true; })), Error);
 console.log(`${exportCases} export states and ${pdfCases} PDF transaction states verified; three negative controls rejected`);
+
+const { planRecovery } = await import('../../tools/backup-recovery.mjs');
+const bodyEdits = [body => body, body => '- Inserted heading\n' + body,
+  body => body.replace('Child', 'New child'), body => body + '\n- Tail',
+  body => body.split('\n').reverse().join('\n')];
+function verifyOldEditorRoundTrip(parser) {
+  let n = 0;
+  for (const base of ['- First\n- Child\n- Tail', '- Same\n- Child\n- Same']) {
+    for (const edit of bodyEdits) for (const modifyDraft of [true, false]) {
+      for (const throughSplitter of [true, false]) {
+        const document = doc('a', [1, 1]);
+        const section = { title: 'Projects', hidden: false, entries: [
+          { title: '', date: '', organization: '', location: '', body: base, bulletParents: [[1, 0]] },
+        ] };
+        document.draft.sections.push(structuredClone(section));
+        document.versions[0].cv.sections.push(structuredClone(section));
+        const state = { documents: [document], active: 'a' };
+        const original = createBackupJSON(state, 'all');
+        const originalWithBasis = throughSplitter
+          ? planRecovery(original).importable[0].serialize() : original;
+        const legacy = JSON.parse(originalWithBasis);
+        const draft = legacy.documents[0].draft.sections[0].entries[0];
+        const version = legacy.documents[0].versions[0].cv.sections[0].entries[0];
+        const changed = modifyDraft ? draft : version;
+        const changedBody = edit(base);
+        changed.body = changedBody;
+        // The old editor changes only the body and leaves adjacent metadata untouched.
+        const parsed = parser(JSON.stringify(legacy))[0];
+        const parsedDraft = parsed.draft.sections[0].entries[0];
+        const parsedVersion = parsed.versions[0].cv.sections[0].entries[0];
+        const edited = modifyDraft ? parsedDraft : parsedVersion;
+        const untouched = modifyDraft ? parsedVersion : parsedDraft;
+        assert.equal(edited.body, changedBody);
+        assert.deepEqual(edited.bulletParents, changedBody === base ? [[1, 0]] : undefined);
+        assert.deepEqual(untouched.bulletParents, [[1, 0]]);
+        assert(!Object.hasOwn(edited, 'bulletParentsBody'));
+        assert(!Object.hasOwn(untouched, 'bulletParentsBody'));
+        assert.equal(parsed.versions[0].cv.sourcePDF, sources[1]);
+        n++;
+      }
+    }
+  }
+  return n;
+}
+const roundTrips = verifyOldEditorRoundTrip(parseBackupJSON);
+const uncheckedParser = json => {
+  const raw = JSON.parse(json);
+  for (const doc of raw.documents) for (const cv of [doc.draft, ...doc.versions.map(v => v.cv)]) {
+    for (const section of cv.sections) for (const entry of section.entries) {
+      if (Object.hasOwn(entry, 'bulletParentsBody')) entry.bulletParentsBody = entry.body;
+    }
+  }
+  return parseBackupJSON(JSON.stringify(raw));
+};
+assert.throws(() => verifyOldEditorRoundTrip(uncheckedParser), assert.AssertionError);
+console.log(`${roundTrips} external backup/edit/split round trips; unbound-index control rejected`);
