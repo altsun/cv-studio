@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { createBackupJSON } from '../model.js';
 import { measurableOffset } from './preview-offset.mjs';
 
 const entry = body => ({ title: 'Case Study', date: '', organization: '', location: '', body });
@@ -10,9 +11,10 @@ const resume = (label, body, pdfLayout = false) => ({
   }, versions: [],
 });
 const input = (name, mimeType, buffer) => ({ name, mimeType, buffer });
-const importJSON = async (page, ...documents) => page.locator('#file').setInputFiles(input(
-  'bullet-fixture.json', 'application/json', Buffer.from(JSON.stringify({ format: 'cv-studio-v1', version: 1, documents })),
+const uploadBackup = (page, json) => page.locator('#file').setInputFiles(input(
+  'bullet-fixture.json', 'application/json', Buffer.from(json),
 ));
+const importJSON = (page, ...documents) => uploadBackup(page, createBackupJSON({ documents }, 'all'));
 const savedDraft = page => page.evaluate(() => {
   const { documents, active } = JSON.parse(localStorage.getItem('cv-studio-workspace-v2'));
   return documents.find(doc => doc.id === active).draft;
@@ -87,6 +89,21 @@ test('ignores extracted whitespace and persists intentional children without rep
   await panel(page, 'Preview');
   await expect(page.locator('#paper .cv-sub-bullets')).toHaveCount(0);
   await expect(bullets(page)).toHaveText(['Previous', 'Child', 'Following']);
+});
+
+test('reimport after an older editor edit preserves text without trusting stale nesting', async ({ page }) => {
+  await page.goto('/?lang=en');
+  const doc = resume('Old editor fixture', '- Parent\n- Child');
+  doc.draft.sections[0].entries[0].bulletParents = [[1, 0]];
+  const backup = JSON.parse(createBackupJSON({ documents: [doc] }, 'all'));
+  const modified = backup.documents[0].draft.sections[0].entries[0];
+  modified.body = '- Unrelated\n' + modified.body;
+  await uploadBackup(page, JSON.stringify(backup));
+  await expect(page.locator('#documents option:checked')).toHaveText('Old editor fixture');
+  await expect.poll(async () => (await savedDraft(page)).sections[0].entries[0].body).toBe(modified.body);
+  await panel(page, 'Preview');
+  await expect(bullets(page)).toHaveText(['Unrelated', 'Parent', 'Child']);
+  await expect(page.locator('#paper .cv-sub-bullets')).toHaveCount(0);
 });
 
 test('bolding the entire parent or child label keeps intentional hierarchy', async ({ page }) => {
