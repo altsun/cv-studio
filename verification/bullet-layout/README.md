@@ -34,3 +34,9 @@ The same command verifies the exact PR branch preview opt-out without changing
 `main` deployment behavior. It rejects three invalid configurations: preview
 enabled, an overlapping glob, or blocking `main`. This is a static check of
 repository configuration; it does not invoke Vercel or deploy anything.
+
+The preview regression waits for measurable geometry after a mobile tab switch.
+It still compares every measured bullet to the same expected offset, rather than
+skipping or retrying a failed geometric comparison. The checker covers 24 geometry
+samples, rejecting zero-sized layout and stale-content controls. This models
+selection of the measurement, not browser scheduling.

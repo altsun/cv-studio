@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { measurableOffset } from './preview-offset.mjs';
 
 const entry = body => ({ title: 'Case Study', date: '', organization: '', location: '', body });
 const resume = (label, body, pdfLayout = false) => ({
@@ -28,20 +29,39 @@ async function selectText(area, from, to = from) {
   await area.evaluate((el, [start, end]) => { el.focus(); el.setSelectionRange(start, end); }, [from, to]);
 }
 
+async function readPreviewOffsets(page, name, expectedLabels) {
+  await expect(page.locator('#paper h1')).toHaveText(name);
+  await expect(bullets(page)).toHaveText(expectedLabels);
+  let offsets;
+  await expect.poll(async () => {
+    const boxes = await bullets(page).evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      const pageRect = element.closest('.preview-page').getBoundingClientRect();
+      return {
+        label: element.textContent, width: rect.width, pageWidth: pageRect.width,
+        left: rect.left, pageLeft: pageRect.left,
+      };
+    }));
+    offsets = boxes.map((box, i) => measurableOffset({ ...box, expected: expectedLabels[i] }));
+    return offsets.length === expectedLabels.length && offsets.every(offset => offset !== null);
+  }, { message: 'Wait for measurable preview after mobile panel reflow' }).toBe(true);
+  return offsets;
+}
+
 test('ignores extracted whitespace and persists intentional children without reparenting an orphan', async ({ page }) => {
   const raw = '- Previous\n    - Parent\n           - Child\n- Following';
   await page.goto('/?lang=en');
   await importJSON(page, resume('Imported fixture', raw, true), resume('New fixture', raw));
   await expect(page.locator('#documents option:checked')).toHaveText('Imported fixture');
   await panel(page, 'Preview');
-  await expect(bullets(page)).toHaveText(['Previous', 'Parent', 'Child', 'Following']);
-  expect(await bullets(page).evaluateAll(items => new Set(items.map(el => el.getBoundingClientRect().x)).size)).toBe(1);
-  const before = await bullets(page).first().evaluate(el => el.getBoundingClientRect().x - el.closest('.preview-page').getBoundingClientRect().x);
+  const labels = ['Previous', 'Parent', 'Child', 'Following'];
+  const before = await readPreviewOffsets(page, 'Imported fixture', labels);
+  for (const offset of before) expect(offset).toBeCloseTo(before[0], 1);
   await panel(page, 'Edit');
   await page.locator('#documents').selectOption({ label: 'New fixture' });
   await panel(page, 'Preview');
-  const fresh = await bullets(page).first().evaluate(el => el.getBoundingClientRect().x - el.closest('.preview-page').getBoundingClientRect().x);
-  expect(fresh).toBeCloseTo(before, 1);
+  const fresh = await readPreviewOffsets(page, 'New fixture', labels);
+  for (const [i, offset] of fresh.entries()) expect(offset).toBeCloseTo(before[i], 1);
   await panel(page, 'Edit');
   await page.locator('#documents').selectOption({ label: 'Imported fixture' });
   const area = projects(page).locator('textarea');

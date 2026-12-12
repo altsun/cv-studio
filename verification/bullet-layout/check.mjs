@@ -114,3 +114,21 @@ for (const [key, value] of [[previewBranch, true], ['*', true], ['main', false]]
   weakened.git.deploymentEnabled[key] = value;
   assert.throws(() => previewPolicy(weakened), { name: 'AssertionError' });
 }
+
+const { measurableOffset } = await import('../../tests/preview-offset.mjs');
+let samples = 0;
+for (const width of [0, 24]) for (const pageWidth of [0, 180]) {
+  for (const label of ['Previous', 'Stale']) for (const left of [0, 17, NaN]) {
+    const input = { width, pageWidth, label, expected: 'Previous', left, pageLeft: 0 };
+    const usable = width > 0 && pageWidth > 0 && label === 'Previous' && !Number.isNaN(left);
+    assert.equal(measurableOffset(input), usable ? left : null);
+    samples++;
+  }
+}
+for (const invalid of [
+  { width: 0, pageWidth: 0, label: 'Previous', expected: 'Previous', left: 0, pageLeft: 0 },
+  { width: 24, pageWidth: 180, label: 'Stale', expected: 'Previous', left: 17, pageLeft: 0 },
+]) {
+  assert.throws(() => assert.equal(invalid.left - invalid.pageLeft, measurableOffset(invalid)), assert.AssertionError);
+}
+console.log(`${samples} layout samples verified; zero-size and stale-label controls rejected`);
