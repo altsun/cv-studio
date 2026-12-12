@@ -30,6 +30,11 @@ node tools/recover-backup.mjs split "cv-studio-backup-recovery.json" "recovered-
   you have verified the recovered copies. On Windows, use a folder restricted
   to your account: POSIX permission modes don't configure Windows ACLs.
 
+Split files preserve each document exactly as represented in the source JSON,
+including its layout metadata. CV Studio validates whether that metadata still
+matches the text when you import a part. If not, the editor opens the same text
+without unverified nesting; the archived record is not rewritten.
+
 ## When one CV is too large
 
 If a compact v1 backup with just that CV still exceeds 24 MiB, splitting by

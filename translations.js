@@ -37,6 +37,10 @@ Chỉnh sửa|Edit
 Xem trước|Preview
 Lịch sử|History
 Lưu phiên bản|Save version
+Tạo CV riêng từ tệp|Create a separate resume from this file
+Thêm phiên bản vào CV đang mở|Add a version to the open resume
+Đặt số cho phiên bản nhập|Name the imported version
+Lưu phiên bản nhập|Save imported version
 Xuất PDF|Export PDF
 CV đang mở|Current resume
 Tạo CV|New resume
@@ -113,6 +117,8 @@ Ngành học|Field of study
 Dòng lên|Move entry up
 Dòng xuống|Move entry down
 In đậm|Bold
+Thụt vào|Indent bullet
+Thụt ra|Outdent bullet
 Gạch đầu dòng|Bullet
 Xóa dòng|Delete entry
 + Thêm dòng|+ Add entry
@@ -195,6 +201,14 @@ Mẫu theo ngành|Industry examples
 Đang chờ lưu CV nhập…|Waiting to save the imported CV…
 Đang chờ xóa CV…|Waiting to delete the CV…
 Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.|Autosave failed. Download a backup before closing the page.
+Không đọc được dữ liệu CV đã lưu. Bản lưu cũ trong trình duyệt chưa bị ghi đè.|Saved resume data could not be read. The existing browser data has not been overwritten.
+Chưa lưu được vào vùng mới. Dữ liệu bản cũ vẫn nguyên. Hãy tải tệp sao lưu trước khi đóng trang.|Could not save in the new workspace. The old workspace is unchanged. Download a backup before closing the page.
+Không đọc được kho CV. Nút xuất JSON chỉ lưu nội dung trong phiên này.|The saved workspace is unreadable. JSON exports contain only this session's work.
+Tải dữ liệu khôi phục thô|Download raw recovery data
+Đã xuất nội dung trong phiên này, không gồm dữ liệu cũ chưa đọc được.|Exported this session's work, not the unreadable saved workspace.
+Thao tác này chỉ xóa trong bản hiện tại. Nếu từng dùng bản cũ, bản sao ở đó không bị xóa.|This only deletes from the current editor. Any copy in the older editor is not deleted.
+Không lưu được PDF gốc. CV hiện có không đổi. Hãy giữ tệp PDF và thử lại sau khi có đủ dung lượng.|Could not save the original PDF. Existing resumes are unchanged. Keep the PDF and try again when there is enough storage.
+Đã tải bản khôi phục thô. Không thể nhập trực tiếp tệp này.|Raw recovery file downloaded. It cannot be imported directly.
 Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.|Another tab saved changes. Back up this tab before reloading to keep any unsaved edits.
 Đã xóa CV|Resume deleted
 Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.|The resume was not deleted because its contents or the workspace changed. Confirm again to delete it.

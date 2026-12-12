@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, BACKUP_MAX_BYTES, parseBackupJSON } from '../model.js';
+import { BACKUP_FORMAT, BACKUP_MAX_BYTES, parseBackupArchiveJSON } from '../model.js';
 
 const prefix = JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents: [] }).slice(0, -2);
 const suffix = ']}';
@@ -14,7 +14,7 @@ export function planRecovery(text, cap = BACKUP_MAX_BYTES) {
   if (!Number.isSafeInteger(cap) || cap < envelopeBytes || cap > BACKUP_MAX_BYTES) {
     throw new RangeError('Invalid recovery byte limit.');
   }
-  const documents = parseBackupJSON(text);
+  const documents = parseBackupArchiveJSON(text);
   const groups = [];
   const blocked = [];
   let part = [];

@@ -14,7 +14,7 @@ const legacyCV = {
 async function importFile(page, name, buffer, mimeType) {
   await page.locator('#file').setInputFiles({ name, buffer, mimeType });
   if (mimeType !== 'application/json') {
-    await page.getByRole('button', { name: 'Tạo CV riêng từ tệp', exact: true }).click();
+    await page.getByRole('button', { name: 'Create a separate resume from this file', exact: true }).click();
   }
 }
 

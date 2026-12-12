@@ -1,3 +1,5 @@
+import { hasPrivatePDFIndex, normalizeLegacyBulletParents } from './workspace-storage.js';
+import { validBulletParents } from './bullets.js';
 import { translate } from './translations.js';
 
 export const BACKUP_FORMAT = 'cv-studio-v1';
@@ -51,7 +53,7 @@ export function entryDetailLines(entry) {
 function repairLanguages(cv) {
   for (const section of cv.sections.filter(isLanguageSection)) {
     section.entries = section.entries.flatMap(entry => {
-      if (!entry.body.trim() || entry.title || entry.date || entry.organization || entry.location
+      if (!entry.body.trim() || entry.bulletParents?.length || entry.title || entry.date || entry.organization || entry.location
         || Object.keys(entryDetails).some(key => entry[key])) return [entry];
       const parts = entry.body.trim().split(/\s*[\u2022\u25cf]\s*|\r?\n/u);
       const rows = parts.map(part => /^(?:-\s+)?\*\*([^*\n]+)\*\*\s*\(([^()\n]+)\)$/u.exec(part.trim()));
@@ -73,8 +75,12 @@ export function visibleSections(cv) {
   const entryKeys = Object.keys(emptyEntry());
   const detailKeys = Object.keys(entryDetails);
   return cv.sections.filter(section => !section.hidden).flatMap(section => {
-    const entries = section.entries.map(entry =>
-      Object.fromEntries([...entryKeys, ...detailKeys.filter(key => key in entry)].map(key => [key, entry[key]])))
+    const entries = section.entries.map(entry => {
+      const projected = Object.fromEntries([...entryKeys, ...detailKeys.filter(key => key in entry)].map(key => [key, entry[key]]));
+      const parents = validBulletParents(entry.body, entry.bulletParents);
+      if (parents.length) projected.bulletParents = parents;
+      return projected;
+    })
       .filter(entry => Object.values(entry).some(value => typeof value === 'string' && value.trim()));
     if (!entries.length) return [];
     const visible = { title: section.title, hidden: false, entries };
@@ -122,11 +128,15 @@ export function suggestVersion(versions) {
 const hasStrings = (object, keys) => object && keys.every(key => typeof object[key] === 'string');
 
 export function isCV(cv) {
-  return hasStrings(cv, ['name', 'role', 'contacts', 'summary']) && (cv.sourcePDF === undefined || (typeof cv.sourcePDF === 'string'
+  return !hasPrivatePDFIndex(cv) && hasStrings(cv, ['name', 'role', 'contacts', 'summary']) && (cv.sourcePDF === undefined || (typeof cv.sourcePDF === 'string'
       && cv.sourcePDF.startsWith('data:application/pdf;base64,'))) && Array.isArray(cv.sections) && (cv.appearance === undefined || (cv.appearance && typeof cv.appearance === 'object' && !Array.isArray(cv.appearance)))
     && cv.sections.every(section => hasStrings(section, ['title']) && typeof section.hidden === 'boolean'
       && Array.isArray(section.entries) && section.entries.every(entry => hasStrings(entry, Object.keys(emptyEntry()))
-        && Object.keys(entryDetails).every(key => !(key in entry) || typeof entry[key] === 'string')));
+        && Object.keys(entryDetails).every(key => !(key in entry) || typeof entry[key] === 'string')
+        && (entry.bulletParents === undefined || (Array.isArray(entry.bulletParents)
+          && entry.bulletParents.length <= entry.body.length
+          && entry.bulletParents.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isSafeInteger))
+          && validBulletParents(entry.body, entry.bulletParents).length === entry.bulletParents.length))));
 }
 
 export function isBackup(backup) {
@@ -140,7 +150,20 @@ export function createBackupJSON(state, scope) {
   if (scope !== 'active' && scope !== 'all') throw new TypeError('Unknown backup scope');
   const active = scope === 'active' ? state.documents.find(doc => doc.id === state.active) : null;
   const documents = scope === 'all' ? state.documents : active ? [active] : [];
-  return documents.length ? JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }) : null;
+  if (!documents.length) return null;
+  // Older editors retain unknown entry metadata, but do not update bullet links.
+  // Attach an exact body witness only to external backups, not local storage.
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }, (_key, value) =>
+    typeof value?.body === 'string' && Array.isArray(value.bulletParents) && value.bulletParents.length
+      ? { ...value, bulletParentsBody: value.body } : value);
+}
+
+// Recovery bytes and the editable session are independent export scopes.
+export function createWorkspaceExport(state, scope, unreadable, rawSnapshot) {
+  const json = scope === 'raw'
+    ? (unreadable && typeof rawSnapshot === 'string' ? rawSnapshot : null)
+    : createBackupJSON(state, scope);
+  return json === null ? null : { json };
 }
 
 export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
@@ -170,12 +193,20 @@ export function planBackupDownload(scope, bytes) {
   return { filename: name + (recoveryOnly ? '-recovery.json' : '.json'), recoveryOnly };
 }
 
-export function parseBackupJSON(text) {
-  const backup = JSON.parse(text.replace(/^\uFEFF/u, ''));
-  if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
-  if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
-  return backup.documents;
+function parseBackup(text, archive) {
+  const raw = JSON.parse(text.replace(/^\uFEFF/u, ''));
+  if (raw?.version !== undefined && raw.version !== 1) {
+    throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
+  }
+  // An archive partitions records; only an editor import normalizes what it loads.
+  const checked = normalizeLegacyBulletParents(archive ? structuredClone(raw) : raw,
+    { requireBulletBasis: true });
+  if (!isBackup(checked)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
+  return archive ? raw.documents : checked.documents;
 }
+
+export const parseBackupJSON = text => parseBackup(text, false);
+export const parseBackupArchiveJSON = text => parseBackup(text, true);
 
 // The caller normalizes imported documents and assigns fresh local IDs first.
 export function commitBackupImport(state, imported, write) {
@@ -320,4 +351,17 @@ export function matchingSectionIndices(titles, query) {
   const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').trim();
   const needle = fold(query);
   return titles.flatMap((title, index) => fold(title).includes(needle) ? [index] : []);
+}
+
+// Called under the workspace lock. A failed PDF save cannot poison later edits.
+export function commitImportedVersion(state, target, label, note, cv, write) {
+  const index = state.documents.indexOf(target);
+  if (index < 0 || state.active !== target.id) return 'cancelled';
+  const candidate = { ...target, versions: target.versions.slice() };
+  saveVersion(candidate, label, note, cv);
+  const documents = state.documents.slice();
+  documents[index] = candidate;
+  const outcome = write({ ...state, documents });
+  if (outcome === 'saved') target.versions = candidate.versions;
+  return outcome;
 }

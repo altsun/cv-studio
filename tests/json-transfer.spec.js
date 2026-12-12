@@ -51,7 +51,7 @@ test('one-CV JSON transfers a draft and its history without replacing destinatio
     expect(await other.locator('#documents').inputValue()).not.toBe(original);
     await expect(other.getByLabel('Full name')).toHaveValue('CV Ăn');
     const importedVersion = await other.evaluate(() => {
-      const stored = JSON.parse(localStorage.getItem('cv-studio-v1'));
+      const stored = JSON.parse(localStorage.getItem('cv-studio-workspace-v2'));
       return stored.documents.find(item => item.id === stored.active).versions[0];
     });
     expect(importedVersion).toEqual(exported[0].versions[0]);
@@ -74,7 +74,7 @@ test('imports successive recovery parts and preserves embedded PDFs in each draf
   await page.goto('/?lang=en');
   await expect(page.locator('#status')).toContainText('Saved at');
   const count = () => page.evaluate(
-    () => JSON.parse(localStorage.getItem('cv-studio-v1')).documents.length,
+    () => JSON.parse(localStorage.getItem('cv-studio-workspace-v2')).documents.length,
   );
   let expectedCount = await count();
   expect(expectedCount).toBe(1);
@@ -88,7 +88,7 @@ test('imports successive recovery parts and preserves embedded PDFs in each draf
     await expect(page.locator('#status')).toContainText('Imported as a copy');
   }
   await page.reload();
-  const actual = await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents);
+  const actual = await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-workspace-v2')).documents);
   expect(actual).toHaveLength(3);
   expect(actual.slice(1)).toMatchObject(docs);
 });
@@ -101,7 +101,7 @@ test('an import that cannot be stored leaves the current workspace untouched', a
   await page.evaluate(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'cv-studio-v1') throw new DOMException('Fixture storage full', 'QuotaExceededError');
+      if (key === 'cv-studio-workspace-v2') throw new DOMException('Fixture storage full', 'QuotaExceededError');
       return write.call(this, key, value);
     };
   });
@@ -184,7 +184,7 @@ test('a browser without workspace locks never falls back to unsafe autosave', as
   await expect(page.locator('#status')).toContainText('Autosave failed');
   await page.getByLabel('Full name').fill('Still editable');
   await expect(page.getByLabel('Full name')).toHaveValue('Still editable');
-  expect(await page.evaluate(() => localStorage.getItem('cv-studio-v1'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('cv-studio-workspace-v2'))).toBeNull();
   await page.getByRole('button', { name: 'Open menu' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-json').click()]);
   expect(JSON.parse(await readFile(await download.path())).documents[0].draft.name).toBe('Still editable');
@@ -265,7 +265,7 @@ test('a version form targeting a deleted resume keeps its input and refuses subm
   await expect(dialog.getByRole('alert')).toContainText('target resume is no longer available');
   await expect(dialog.locator('input').first()).toHaveValue('v9.0.0');
   await expect(dialog.locator('input').nth(1)).toHaveValue('Preserve my note');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-workspace-v2')).documents)).toEqual([]);
   expect(await warnsOnLeave()).toBe(true);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect.poll(warnsOnLeave).toBe(false);
@@ -275,7 +275,7 @@ test('undo cancels a queued delete visibly even after autosave completes', async
   await page.goto('/?lang=en');
   await expect(page.locator('#status')).toContainText('Saved at');
   await page.getByLabel('Full name').fill('An unsaved change to undo');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1'))
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-workspace-v2'))
     .documents[0].draft.name)).toBe('An unsaved change to undo');
   const release = await holdWorkspaceLock(page, context);
   try {
@@ -285,11 +285,11 @@ test('undo cancels a queued delete visibly even after autosave completes', async
   await expect(page.locator('#workspace-pending')).toBeHidden();
   await expect(page.locator('#status')).toContainText('Saved at');
   await expect(page.locator('#workspace-delete-notice')).toContainText('resume was not deleted');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents)).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-workspace-v2')).documents)).toHaveLength(1);
 });
 
 
-const storedCVs = page => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-v1')).documents);
+const storedCVs = page => page.evaluate(() => JSON.parse(localStorage.getItem('cv-studio-workspace-v2')).documents);
 
 async function openHistory(page) {
   await page.getByRole('button', { name: 'Open menu' }).click();
@@ -330,7 +330,7 @@ test('a rejected queued import keeps the live version form and its fields', asyn
     await page.evaluate(() => {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'cv-studio-v1') throw new DOMException('Fixture storage full', 'QuotaExceededError');
+        if (key === 'cv-studio-workspace-v2') throw new DOMException('Fixture storage full', 'QuotaExceededError');
         return set.call(this, key, value);
       };
     });
@@ -440,12 +440,12 @@ for (const operation of ['delete', 'switch', 'none']) {
 
     await expect(page.locator('#workspace-pending')).toBeHidden();
     const before = await storedCVs(page);
-    await review.getByRole('button', { name: 'Thêm phiên bản vào CV đang mở' }).click();
+    await review.getByRole('button', { name: 'Add a version to the open resume' }).click();
 
     if (operation === 'none') {
-      const form = page.getByRole('dialog', { name: 'Đặt số cho phiên bản nhập' });
+      const form = page.getByRole('dialog', { name: 'Name the imported version' });
       await form.locator('input').first().fill('v9');
-      await form.getByRole('button', { name: 'Lưu phiên bản nhập' }).click();
+      await form.getByRole('button', { name: 'Save imported version' }).click();
       await expect.poll(async () => (await storedCVs(page))[0].versions
         .some(version => version.cv.name === 'Edited Candidate')).toBe(true);
       return;
@@ -453,7 +453,7 @@ for (const operation of ['delete', 'switch', 'none']) {
     await expect(review.getByRole('alert')).toContainText('The target resume changed');
     await expect(review.locator('textarea')).toHaveValue('Edited Candidate\nEngineer');
     expect(await storedCVs(page)).toEqual(before);
-    await review.getByRole('button', { name: 'Tạo CV riêng từ tệp' }).click();
+    await review.getByRole('button', { name: 'Create a separate resume from this file' }).click();
     await expect.poll(async () => (await storedCVs(page)).find(doc => doc.label === 'resume')?.draft.name)
       .toBe('Edited Candidate');
   });
