@@ -331,7 +331,7 @@ function renderEditor(openSections = []) {
       const mark = (before, after = '') => {
         const { selectionStart, selectionEnd, value } = input;
         const start = after ? selectionStart : (selectionStart ? value.lastIndexOf('\n', selectionStart - 1) + 1 : 0);
-        selection = { start, end: selectionEnd, type: 'insertText' };
+        selection = { start, end: selectionEnd, type: after ? 'formatBold' : 'insertText' };
         input.setRangeText(before + value.slice(start, selectionEnd) + after, start, selectionEnd, 'select');
         input.dispatchEvent(new Event('input'));
         input.focus();

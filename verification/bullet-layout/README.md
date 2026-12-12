@@ -40,3 +40,9 @@ It still compares every measured bullet to the same expected offset, rather than
 skipping or retrying a failed geometric comparison. The checker covers 24 geometry
 samples, rejecting zero-sized layout and stale-content controls. This models
 selection of the measurement, not browser scheduling.
+
+Sixteen bounded formatting/replacement cases also check that the editor's
+explicit Bold action retains a fully selected parent or child label only when
+the new text is exactly the old label wrapped in bold markers. A genuine
+replacement or deletion must still detach the relationship; pasting text that
+happens to contain the same markers is not treated as a toolbar action.

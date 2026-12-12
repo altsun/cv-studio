@@ -92,6 +92,8 @@ export function remapBulletParents(before, after, links, selection) {
     const { start, end, newEnd } = edit;
     const delta = newEnd - end;
     const inline = !previous.slice(start, end).includes('\n') && !next.slice(start, newEnd).includes('\n');
+    const boldOnly = selection?.type === 'formatBold'
+      && start < end && next.slice(start, newEnd) === '**' + previous.slice(start, end) + '**';
     for (const [index, row] of oldLines.entries()) {
       if (row.end <= start && newLines[nextByOffset.get(row.start)]?.raw === row.raw) {
         mapping.set(index, nextByOffset.get(row.start));
@@ -104,7 +106,9 @@ export function remapBulletParents(before, after, links, selection) {
         const textStart = oldText === null ? row.end : row.end - oldText.length;
         const preserved = previous.slice(textStart, Math.max(textStart, start)).trim()
           || previous.slice(Math.max(textStart, end), row.end).trim();
-        if (oldText !== null && newText !== null && preserved) mapping.set(index, target);
+        if (oldText !== null && newText !== null && (preserved || (boldOnly && start >= textStart))) {
+          mapping.set(index, target);
+        }
       }
     }
   } else {

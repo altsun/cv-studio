@@ -132,3 +132,20 @@ for (const invalid of [
   assert.throws(() => assert.equal(invalid.left - invalid.pageLeft, measurableOffset(invalid)), assert.AssertionError);
 }
 console.log(`${samples} layout samples verified; zero-size and stale-label controls rejected`);
+
+let formatCases = 0;
+for (const text of ['- Previous\n- Parent\n- Child', '- Previous\n    • Parent\n  - Child']) {
+  const links = [[2, 1]];
+  for (const label of ['Parent', 'Child']) {
+    const start = text.indexOf(label);
+    const end = start + label.length;
+    const format = { start, end, type: 'formatBold' };
+    const splice = value => text.slice(0, start) + value + text.slice(end);
+    assert.deepEqual(remapBulletParents(text, splice(`**${label}**`), links, format), links);
+    assert.deepEqual(remapBulletParents(text, splice('**Replacement**'), links, format), []);
+    assert.deepEqual(remapBulletParents(text, splice(`**${label}**`), links, { ...format, type: 'insertText' }), []);
+    assert.deepEqual(remapBulletParents(text, splice(''), links, { ...format, type: 'deleteContentBackward' }), []);
+    formatCases += 4;
+  }
+}
+console.log(`${formatCases} format/replacement cases checked`);

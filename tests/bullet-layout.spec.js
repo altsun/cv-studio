@@ -89,6 +89,25 @@ test('ignores extracted whitespace and persists intentional children without rep
   await expect(bullets(page)).toHaveText(['Previous', 'Child', 'Following']);
 });
 
+test('bolding the entire parent or child label keeps intentional hierarchy', async ({ page }) => {
+  await page.goto('/?lang=en');
+  const doc = resume('Formatting fixture', '- Parent\n- Child');
+  doc.draft.sections[0].entries[0].bulletParents = [[1, 0]];
+  await importJSON(page, doc);
+  await expect(page.locator('#documents option:checked')).toHaveText('Formatting fixture');
+  const area = projects(page).locator('textarea');
+  if (!(await area.isVisible())) await projects(page).locator('summary').click();
+  for (const label of ['Parent', 'Child']) {
+    const value = await area.inputValue();
+    await selectText(area, value.indexOf(label), value.indexOf(label) + label.length);
+    await projects(page).getByRole('button', { name: 'Bold', exact: true }).click();
+  }
+  await expect(area).toHaveValue('- **Parent**\n- **Child**');
+  await expect.poll(async () => (await savedDraft(page)).sections[0].entries[0].bulletParents).toEqual([[1, 0]]);
+  await panel(page, 'Preview');
+  await expect(page.locator('#paper .cv-sub-bullets strong')).toHaveText('Child');
+});
+
 test('print keeps deliberate child indentation across pages with no duplicated or missing text', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Physical print-to-PDF uses Chromium.');
   await page.route('**/app.js', async route => {
