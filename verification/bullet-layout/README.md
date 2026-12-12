@@ -46,3 +46,7 @@ explicit Bold action retains a fully selected parent or child label only when
 the new text is exactly the old label wrapped in bold markers. A genuine
 replacement or deletion must still detach the relationship; pasting text that
 happens to contain the same markers is not treated as a toolbar action.
+
+The separator check covers 162 combinations of supported horizontal whitespace,
+vertical boundaries, literal bullet markers and prefixes. It rejects ASCII-only
+and multiline whitespace controls. Horizontal spaces alone never create nesting.

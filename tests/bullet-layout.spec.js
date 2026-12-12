@@ -49,7 +49,7 @@ async function readPreviewOffsets(page, name, expectedLabels) {
 }
 
 test('ignores extracted whitespace and persists intentional children without reparenting an orphan', async ({ page }) => {
-  const raw = '- Previous\n    - Parent\n           - Child\n- Following';
+  const raw = '- Previous\n\u2007   -\u00a0Parent\n           -\u202fChild\n- Following';
   await page.goto('/?lang=en');
   await importJSON(page, resume('Imported fixture', raw, true), resume('New fixture', raw));
   await expect(page.locator('#documents option:checked')).toHaveText('Imported fixture');

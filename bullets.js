@@ -1,6 +1,6 @@
 // The textarea stays plain text. Only an explicit editor action creates a
 // parent/child link; imported horizontal positions never imply hierarchy.
-const bulletPattern = /^[ \t]*[-•][ \t]+(.+)$/u;
+const bulletPattern = /^[\t\p{Zs}]*[-•][\t\p{Zs}]+([^\r\n\v\f\u0085\u2028\u2029]+)$/u;
 const lineBreaks = text => text.replace(/\r\n?/gu, '\n');
 export const bodyLines = text => lineBreaks(text).split('\n');
 export const bulletContent = line => {

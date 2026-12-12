@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { changeBulletLevel, remapBulletParents, validBulletParents } from '../../bullets.js';
+import { bulletContent, changeBulletLevel, remapBulletParents, validBulletParents } from '../../bullets.js';
 
 // Reference state: explicit parent identities, not text positions or inferred padding.
 const ids = ['A', 'B', 'C', 'D', 'E'];
@@ -149,3 +149,26 @@ for (const text of ['- Previous\n- Parent\n- Child', '- Previous\n    • Parent
   }
 }
 console.log(`${formatCases} format/replacement cases checked`);
+
+
+const horizontal = ['\t', ' ', '\u00a0', '\u1680', ...Array.from({ length: 11 }, (_, i) =>
+  String.fromCodePoint(0x2000 + i)), '\u202f', '\u205f', '\u3000'];
+const boundary = ['', '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029', '\u200b'];
+let separatorCases = 0;
+for (const marker of ['-', '•']) for (const indent of ['', '\u2007', '\t']) {
+  for (const separator of [...horizontal, ...boundary]) {
+    const content = indent + marker + separator + 'Child';
+    const allowed = horizontal.includes(separator);
+    assert.equal(bulletContent(content), allowed ? 'Child' : null);
+    const body = '- Parent\n' + content;
+    if (!/[\r\n]/u.test(separator)) {
+      assert.deepEqual(validBulletParents(body, []), []);
+      assert.deepEqual(changeBulletLevel(body, [], 1, true), allowed ? [[1, 0]] : []);
+    }
+    separatorCases++;
+  }
+}
+// Both shortcuts would incorrectly change the accepted language.
+assert.throws(() => assert.equal(/^[ \t]*[-•][ \t]+(.+)$/u.test('-\u00a0Child'), true), assert.AssertionError);
+assert.throws(() => assert.equal(/^\s*[-•]\s+(.+)$/u.test('-\nChild'), false), assert.AssertionError);
+console.log(separatorCases + ' separator cases; ASCII-only and newline-accepting controls rejected');
