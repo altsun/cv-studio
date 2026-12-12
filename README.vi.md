@@ -15,6 +15,8 @@ CV Studio là ứng dụng web tạo và chỉnh sửa CV bằng tiếng Việt 
 
 Trong cùng một CV, bản nháp và các phiên bản dùng chung chỉ một bản lưu trình duyệt cho mỗi PDF gốc giống hệt nhau. JSON v1 vẫn chứa đủ PDF gốc cho từng bản nháp và phiên bản; tệp sao lưu vẫn có thể vượt giới hạn nhập. Các PDF gốc khác nhau vẫn tính vào giới hạn lưu trữ.
 
+Trình chỉnh sửa mới lưu riêng với bản cũ. Lần mở đầu tiên, ứng dụng sao chép kho dữ liệu cũ nếu đọc được và không ghi đè lên đó. Sau khi quay về bản cũ, cậu chỉ thấy dữ liệu thuộc bản cũ; các thay đổi ở hai bản không tự gộp. Dùng JSON v1 nếu cần chuyển dữ liệu giữa hai bản. Nếu trình duyệt không đủ chỗ để sao chép, dữ liệu cũ vẫn nguyên và có thể xuất JSON; bản sao mới chưa được lưu. Nếu kho dữ liệu lỗi không đọc được, **Sao lưu tất cả** tải bản thô để phục hồi, không phải JSON v1 có thể nhập trực tiếp.
+
 ## Chạy trên máy
 
 Cài Node.js 24 trở lên và npm. Chạy các lệnh sau từ thư mục dự án.

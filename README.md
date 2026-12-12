@@ -33,6 +33,8 @@ Drafts and version history are stored in your browser. Use **Export this CV (JSO
 
 When one résumé and its versions share an original PDF, the browser workspace keeps one local copy per distinct original in that résumé. Version 1 JSON backups remain self-contained and include the original in each relevant snapshot; their size can still exceed the import limit. Other distinct PDFs still count against browser storage.
 
+The new editor stores its workspace separately from older builds. On first open it copies a readable legacy workspace without overwriting it; thereafter each build has its own edits. An older build shows its last legacy workspace, not later edits in the new one. Use a v1 JSON backup to carry data across builds intentionally. If the first copy cannot fit in browser storage, the legacy workspace remains intact and you can export it from the new editor; it has not been saved to the new workspace yet. If the stored workspace cannot be read, **Back up all** downloads its raw bytes for recovery, not a directly importable v1 backup.
+
 To split an oversized recovery backup offline without losing drafts, versions, or original PDFs, see [Backup recovery](docs/backup-recovery.md).
 
 ## Contributing

@@ -1,4 +1,7 @@
-import { parseWorkspace, serializeWorkspace } from './workspace-storage.js';
+import {
+  LEGACY_WORKSPACE_KEY, normalizeLegacyBulletParents, parseWorkspace, readWorkspaceSnapshot,
+  serializeWorkspace, writeIsolatedWorkspace,
+} from './workspace-storage.js';
 import { bodyLines, bulletContent, changeBulletLevel, remapBulletParents, validBulletParents } from './bullets.js';
 import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
@@ -6,11 +9,10 @@ import { extractPDFPage } from './pdf-import.js';
 import {
   BACKUP_FORMAT, canImportFileSize, commitBackupImport, createBackupJSON, parseBackupJSON, planBackupDownload,
   createDocument, emptyEntry, entryDetails, entryDetailLines, fromText, isBackup, isLanguageSection,
-  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections, workspaceWritePresentation, writeWorkspaceSnapshot,
+  matchesLatestVersion, matchingSectionIndices, planSectionMove, repairDocumentLanguages, saveVersion, sectionDetailKeys, sectionKind, suggestVersion, visibleSections, workspaceWritePresentation,
 } from './model.js';
 
 const $ = id => document.getElementById(id);
-const storageKey = BACKUP_FORMAT;
 const sample = createDocument('CV của tôi');
 Object.assign(sample.draft, {
   name: 'Alex Nguyen', role: 'Software Engineer', contacts: 'Hà Nội • alex@example.com',
@@ -23,17 +25,21 @@ sample.draft.sections[0].entries.push({
 });
 let state = { documents: [sample], active: sample.id };
 let persistedSnapshot;
+let storageBasis;
 let unreadableWorkspace = false;
 try {
-  persistedSnapshot = localStorage.getItem(storageKey);
+  storageBasis = readWorkspaceSnapshot(localStorage);
+  persistedSnapshot = storageBasis.current ?? storageBasis.legacy;
   let stored;
   try {
-    stored = parseWorkspace(persistedSnapshot);
+    stored = storageBasis.current !== null
+      ? parseWorkspace(persistedSnapshot)
+      : normalizeLegacyBulletParents(JSON.parse(persistedSnapshot));
   } catch {
     unreadableWorkspace = true;
   }
   if (stored?.documents?.length === 0 && stored.active === null) state = stored;
-  else if (isBackup({ ...stored, format: storageKey }) && stored.documents.some(doc => doc.id === stored.active)) {
+  else if (isBackup({ ...stored, format: BACKUP_FORMAT }) && stored.documents.some(doc => doc.id === stored.active)) {
     stored.documents.forEach(doc => repairDocumentLanguages(repairDocumentAppearance(doc)));
     state = stored;
   } else if (persistedSnapshot !== null) unreadableWorkspace = true;
@@ -119,7 +125,7 @@ const button = (text, click, primary = false) => {
 
 const conflictMessage = 'Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.';
 const autosaveError = 'Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.';
-const workspaceLock = storageKey + ':write';
+const workspaceLock = LEGACY_WORKSPACE_KEY + ':write';
 
 function warnBeforeUnload(event) {
   event.preventDefault();
@@ -164,8 +170,9 @@ async function withWorkspaceLock(kind, write) {
 function writeLocked(nextState) {
   if (unreadableWorkspace) return 'unreadable';
   const next = serializeWorkspace(nextState);
-  const outcome = writeWorkspaceSnapshot(localStorage, storageKey, persistedSnapshot, next);
+  const outcome = writeIsolatedWorkspace(localStorage, storageBasis, next);
   if (outcome === 'saved') {
+    storageBasis = { current: next, legacy: null };
     persistedSnapshot = next;
     workspaceUnsaved = false;
   }
@@ -175,7 +182,9 @@ function writeLocked(nextState) {
 function showSaveStatus(outcome) {
   if (outcome === 'saved') status(translate('Đã lưu lúc') + ' ' + new Date().toLocaleTimeString(document.documentElement.lang));
   else if (outcome === 'unreadable') status('Không đọc được dữ liệu CV đã lưu. Bản lưu cũ trong trình duyệt chưa bị ghi đè.', true);
-  else status(outcome === 'conflict' ? conflictMessage : autosaveError, true);
+  else if (outcome === 'unavailable' && storageBasis?.current === null && storageBasis.legacy !== null) {
+    status('Chưa lưu được vào vùng mới. Dữ liệu bản cũ vẫn nguyên. Hãy tải tệp sao lưu trước khi đóng trang.', true);
+  } else status(outcome === 'conflict' ? conflictMessage : autosaveError, true);
 }
 
 let autosaveRequest = 0;
@@ -1343,16 +1352,25 @@ $('add-section').onclick = () => {
   showDialog('Chọn loại mục', choices);
 };
 function downloadBackup(scope) {
-  const json = createBackupJSON(state, scope);
+  const rawRecovery = unreadableWorkspace;
+  if (rawRecovery && scope !== 'all') {
+    status('Không thể xuất riêng CV khi chưa đọc được kho dữ liệu. Dùng Sao lưu tất cả để tải bản khôi phục thô.', true);
+    return;
+  }
+  const json = rawRecovery ? persistedSnapshot : createBackupJSON(state, scope);
   if (!json) return;
   const blob = new Blob([json], { type: 'application/json' });
-  const { filename, recoveryOnly } = planBackupDownload(scope, blob.size);
+  const { filename, recoveryOnly } = rawRecovery
+    ? { filename: 'cv-studio-workspace-raw-recovery.json', recoveryOnly: false }
+    : planBackupDownload(scope, blob.size);
   const url = URL.createObjectURL(blob);
   const link = node('a');
   link.href = url;
   link.download = filename;
   link.click();
-  if (recoveryOnly) {
+  if (rawRecovery) {
+    status('Đã tải bản khôi phục thô. Không thể nhập trực tiếp tệp này.', true);
+  } else if (recoveryOnly) {
     status('Tệp khôi phục giữ đầy đủ dữ liệu nhưng vượt 24 MB và không thể nhập trực tiếp.', true);
   }
   setTimeout(() => URL.revokeObjectURL(url), 1000);

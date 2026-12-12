@@ -42,7 +42,7 @@ test('move uses a final position, keeps the section active, and supports undo an
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(sections.nth(5)).toHaveText('Languages');
   const storedTitle = () => page.evaluate(() => {
-    const value = JSON.parse(localStorage.getItem('cv-studio-v1'));
+    const value = JSON.parse(localStorage.getItem('cv-studio-workspace-v2'));
     return value.documents.find(cv => cv.id === value.active).draft.sections[1].title;
   });
   await expect.poll(storedTitle).toBe('Projects');

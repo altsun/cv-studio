@@ -14,7 +14,7 @@ const importJSON = async (page, ...documents) => page.locator('#file').setInputF
   'bullet-fixture.json', 'application/json', Buffer.from(JSON.stringify({ format: 'cv-studio-v1', version: 1, documents })),
 ));
 const savedDraft = page => page.evaluate(() => {
-  const { documents, active } = JSON.parse(localStorage.getItem('cv-studio-v1'));
+  const { documents, active } = JSON.parse(localStorage.getItem('cv-studio-workspace-v2'));
   return documents.find(doc => doc.id === active).draft;
 });
 const bullets = page => page.locator('#paper .cv-bullet-text');

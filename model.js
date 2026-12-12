@@ -1,4 +1,4 @@
-import { hasPrivatePDFIndex } from './workspace-storage.js';
+import { hasPrivatePDFIndex, normalizeLegacyBulletParents } from './workspace-storage.js';
 import { validBulletParents } from './bullets.js';
 import { translate } from './translations.js';
 
@@ -181,7 +181,7 @@ export function planBackupDownload(scope, bytes) {
 }
 
 export function parseBackupJSON(text) {
-  const backup = JSON.parse(text.replace(/^\uFEFF/u, ''));
+  const backup = normalizeLegacyBulletParents(JSON.parse(text.replace(/^\uFEFF/u, '')));
   if (backup?.version !== undefined && backup.version !== 1) throw new Error('Phiên bản tệp sao lưu chưa được hỗ trợ.');
   if (!isBackup(backup)) throw new Error('Tệp sao lưu CV Studio không hợp lệ.');
   return backup.documents;

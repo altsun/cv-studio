@@ -77,3 +77,61 @@ for (const corrupt of [
   assert.throws(() => parseWorkspace(JSON.stringify(candidate)), TypeError);
 }
 console.log(`${states} storage states verified, six corrupt reference controls rejected`);
+
+const { LEGACY_WORKSPACE_KEY, WORKSPACE_KEY, readWorkspaceSnapshot, writeIsolatedWorkspace,
+  normalizeLegacyBulletParents } = await import('../../workspace-storage.js');
+let transitions = 0;
+let invalidMigration = 0;
+for (const legacyAtRead of [null, 'A']) for (const modernAtRead of [null, 'B']) {
+  for (const legacyAtWrite of [null, 'A', 'old build update']) for (const modernAtWrite of [null, 'B', 'new tab won']) {
+    for (const full of [false, true]) {
+      const cells = new Map([[LEGACY_WORKSPACE_KEY, legacyAtRead], [WORKSPACE_KEY, modernAtRead]]);
+      const writes = [];
+      const storage = {
+        getItem: key => cells.get(key),
+        setItem: (key, value) => {
+          if (full) throw new DOMException('full', 'QuotaExceededError');
+          writes.push(key);
+          cells.set(key, value);
+        },
+      };
+      const expected = readWorkspaceSnapshot(storage);
+      assert.deepEqual(expected, { current: modernAtRead, legacy: modernAtRead === null ? legacyAtRead : null });
+      cells.set(LEGACY_WORKSPACE_KEY, legacyAtWrite);
+      cells.set(WORKSPACE_KEY, modernAtWrite);
+      const conflict = modernAtRead !== modernAtWrite
+        || (modernAtRead === null && legacyAtRead !== legacyAtWrite);
+      const result = writeIsolatedWorkspace(storage, expected, 'next state');
+      assert.equal(result, conflict ? 'conflict' : full ? 'unavailable' : 'saved');
+      assert.deepEqual(writes, conflict || full ? [] : [WORKSPACE_KEY]);
+      assert.equal(cells.get(LEGACY_WORKSPACE_KEY), legacyAtWrite);
+      assert.equal(cells.get(WORKSPACE_KEY), conflict || full ? modernAtWrite : 'next state');
+      transitions++;
+    }
+  }
+}
+const start = { documents: [
+  { draft: { sections: [{ entries: [
+    { body: 'edited parent\n- Child', bulletParents: [[1, 0]] },
+    { body: '- Parent\n- Child', bulletParents: [[1, 0]] },
+  ] }] }, versions: [] },
+  { draft: { name: 'Unrelated', sections: [] }, versions: [] },
+] };
+const normalized = normalizeLegacyBulletParents(structuredClone(start));
+assert.deepEqual(normalized.documents[1], start.documents[1]);
+const entries = normalized.documents[0].draft.sections[0].entries;
+assert.equal(entries[0].body, start.documents[0].draft.sections[0].entries[0].body);
+assert(!Object.hasOwn(entries[0], 'bulletParents'));
+assert.deepEqual(entries[1].bulletParents, [[1, 0]]);
+// Positive controls for detecting accidental old-key writes, ignoring stale
+// legacy data during first copy, and losing the untouched body on repair.
+for (const check of [
+  () => assert.equal(LEGACY_WORKSPACE_KEY, WORKSPACE_KEY),
+  () => assert.equal(writeIsolatedWorkspace({ getItem: key => key === WORKSPACE_KEY ? null : 'later',
+    setItem() {} }, { current: null, legacy: 'earlier' }, 'candidate'), 'saved'),
+  () => assert.equal(entries[0].body, '- Child'),
+]) {
+  assert.throws(check, assert.AssertionError);
+  invalidMigration++;
+}
+console.log(`${transitions} namespace/migration transitions checked; ${invalidMigration} invalid controls rejected`);

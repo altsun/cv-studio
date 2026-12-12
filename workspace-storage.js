@@ -1,3 +1,5 @@
+import { validBulletParents } from './bullets.js';
+
 // Private browser storage only. External v1 JSON always contains complete CVs.
 const sourcesKey = '__cvStudioLocalPDFs';
 const referenceKey = '__cvStudioLocalPDFIndex';
@@ -57,3 +59,50 @@ export function parseWorkspace(serialized) {
 }
 
 export const hasPrivatePDFIndex = cv => Boolean(cv) && Object.hasOwn(cv, referenceKey);
+
+// The old build must never see this key. Keep the legacy snapshot intact so
+// a rollback can open it, and neither build can overwrite the other's edits.
+export const LEGACY_WORKSPACE_KEY = 'cv-studio-v1';
+export const WORKSPACE_KEY = 'cv-studio-workspace-v2';
+
+export function readWorkspaceSnapshot(storage) {
+  const current = storage.getItem(WORKSPACE_KEY);
+  if (current !== null) return { current, legacy: null };
+  return { current: null, legacy: storage.getItem(LEGACY_WORKSPACE_KEY) };
+}
+
+// The caller holds the same Web Lock used by the legacy app. Before the first
+// v2 commit, verify both absence of a v2 writer and the exact legacy bytes read.
+export function writeIsolatedWorkspace(storage, expected, next) {
+  try {
+    const live = storage.getItem(WORKSPACE_KEY);
+    if (live !== expected.current) return 'conflict';
+    if (live === null && storage.getItem(LEGACY_WORKSPACE_KEY) !== expected.legacy) return 'conflict';
+    if (live !== next) storage.setItem(WORKSPACE_KEY, next);
+    return 'saved';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+// Older clients may have edited v1 bodies without updating optional layout
+// links. Strip only links that no longer form a valid hierarchy, not the text.
+export function normalizeLegacyBulletParents(value) {
+  if (!Array.isArray(value?.documents)) return value;
+  for (const doc of value.documents) {
+    if (!doc || !Array.isArray(doc.versions)) continue;
+    for (const cv of [doc.draft, ...doc.versions.map(version => version?.cv)]) {
+      if (!Array.isArray(cv?.sections)) continue;
+      for (const section of cv.sections) {
+        if (!Array.isArray(section?.entries)) continue;
+        for (const entry of section.entries) {
+          if (!entry || typeof entry.body !== 'string' || !Object.hasOwn(entry, 'bulletParents')) continue;
+          const parents = validBulletParents(entry.body, entry.bulletParents);
+          if (parents.length) entry.bulletParents = parents;
+          else delete entry.bulletParents;
+        }
+      }
+    }
+  }
+  return value;
+}

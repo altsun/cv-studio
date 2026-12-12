@@ -26,3 +26,23 @@ Sáu đối chứng tham chiếu hỏng bị từ chối. Hồi quy trình duy�
 giả 2 MiB trên Chromium và 1 MiB trên WebKit để kiểm tra lưu, tải lại và xuất JSON; không khẳng định hạn mức
 lưu của mọi thiết bị. PDF khác nhau vẫn tính vào hạn mức; JSON v1 không đổi
 cách đóng gói và có thể lớn hơn dữ liệu lưu trong trình duyệt.
+
+## Version boundary / Ranh giới giữa hai bản ứng dụng
+
+The new reader selects v2 if present, otherwise a v1 snapshot. The first v2
+write compares both the absence of a competing v2 writer and the unchanged
+v1 snapshot while holding the same cross-tab lock. Later v2 writes compare
+v2 only; only the v2 key can be written by the new code. The empty v2 workspace
+is a committed state, not a signal to resurrect v1. A failed migration writes
+neither key. An obsolete bullet link may be removed from legacy input, but
+the body's text, other CVs and saved versions are not rewritten in the old key.
+
+The same command checks 72 bounded read/commit outcomes over old/new edits
+and write failures, and three negative controls. Browser regressions exercise
+legacy import, a simulated legacy-only write on rollback, stale bullet links,
+a quota failure with the export still available, and raw snapshot recovery when
+v2 cannot be decoded. Both keys share the origin's browser quota, so the first
+copy is not guaranteed to fit; migration does not delete v1 to make room. This
+checks separation and preservation within the shared Web Lock model, not
+arbitrary developer-tools writes, browser eviction, or automatic merging of
+edits across versions.
