@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { createBackupJSON, parseBackupJSON, writeWorkspaceSnapshot } from '../../model.js';
+import { parseWorkspace, serializeWorkspace } from '../../workspace-storage.js';
+
+const prefix = 'data:application/pdf;base64,';
+const sources = [undefined, prefix + 'QUFBQUFB', prefix + 'QkJCQkJC'];
+const cv = (label, sourcePDF) => ({
+  name: label, role: '', contacts: '', summary: '', sections: [],
+  ...(sourcePDF ? { sourcePDF, pdfLayout: true } : {}),
+});
+const doc = (id, sequence) => ({
+  id, label: id, draft: cv(id, sources[sequence[0]]),
+  versions: sequence.slice(1).map((index, i) => ({
+    label: 'v' + i, date: '2026-01-01', note: 'Note ' + i, cv: cv(id + ' v' + i, sources[index]),
+  })),
+});
+const all = length => Array.from({ length: 3 ** length }, (_, x) =>
+  Array.from({ length }, (_, i) => Math.floor(x / 3 ** i) % 3));
+let states = 0;
+for (let n = 1; n <= 4; n++) for (const sequence of all(n)) for (const other of [[], [0], [1, 1], [2, 1]]) {
+  const documents = [doc('a', sequence), ...(other.length ? [doc('b', other)] : [])];
+  const state = { documents, active: 'a' };
+  const stored = serializeWorkspace(state);
+  assert.deepEqual(parseWorkspace(stored), state);
+  assert.equal(serializeWorkspace(parseWorkspace(stored)), stored);
+  assert.deepEqual(parseWorkspace(JSON.stringify(state)), state, 'plain legacy workspace round trips');
+  const physical = JSON.parse(stored);
+  for (const [i, ids] of [sequence, other].entries()) if (ids.length) {
+    const serialized = JSON.stringify(physical.documents[i]);
+    for (const j of [1, 2]) {
+      assert.equal(serialized.split(sources[j]).length - 1, ids.includes(j) ? 1 : 0,
+        'one stored blob per distinct original within each document');
+    }
+  }
+  const exported = createBackupJSON(parseWorkspace(stored), 'all');
+  assert(!exported.includes('__cvStudioLocalPDF'));
+  const exportedDocs = parseBackupJSON(exported);
+  assert.deepEqual(exportedDocs, documents, 'v1 backup is standalone and complete');
+
+  APIwrite(stored);
+  states++;
+}
+
+// The codec does not split the existing atomic compare/write or change its
+// authority. Space failure leaves the original bytes untouched.
+function APIwrite(next) {
+  let cell = 'previous';
+  let fail = false;
+  const storage = {
+    getItem: () => cell,
+    setItem: (_key, value) => {
+      if (fail) throw new DOMException('quota', 'QuotaExceededError');
+      cell = value;
+    },
+  };
+  assert.equal(writeWorkspaceSnapshot(storage, 'store', 'stale', next), 'conflict');
+  assert.equal(cell, 'previous');
+  fail = true;
+  assert.notEqual(writeWorkspaceSnapshot(storage, 'store', 'previous', next), 'saved');
+  assert.equal(cell, 'previous');
+  fail = false;
+  assert.equal(writeWorkspaceSnapshot(storage, 'store', 'previous', next), 'saved');
+  assert.equal(cell, next);
+}
+
+const fixture = { active: 'a', documents: [doc('a', [1, 1])] };
+for (const corrupt of [
+  doc => { doc.draft.__cvStudioLocalPDFIndex = -1; },
+  doc => { doc.draft.__cvStudioLocalPDFIndex = 5; },
+  doc => { doc.draft.__cvStudioLocalPDFIndex = '0'; },
+  doc => { delete doc.__cvStudioLocalPDFs; },
+  doc => { doc.__cvStudioLocalPDFs[0] = 'wrong'; },
+  doc => { doc.draft.sourcePDF = sources[2]; },
+]) {
+  const candidate = JSON.parse(serializeWorkspace(fixture));
+  corrupt(candidate.documents[0]);
+  assert.throws(() => parseWorkspace(JSON.stringify(candidate)), TypeError);
+}
+console.log(`${states} storage states verified, six corrupt reference controls rejected`);

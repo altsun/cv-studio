@@ -197,6 +197,7 @@ Mẫu theo ngành|Industry examples
 Đang chờ lưu CV nhập…|Waiting to save the imported CV…
 Đang chờ xóa CV…|Waiting to delete the CV…
 Không thể tự lưu. Hãy tải tệp sao lưu trước khi đóng trang.|Autosave failed. Download a backup before closing the page.
+Không đọc được dữ liệu CV đã lưu. Bản lưu cũ trong trình duyệt chưa bị ghi đè.|Saved resume data could not be read. The existing browser data has not been overwritten.
 Tab khác đã cập nhật CV. Hãy sao lưu thay đổi của tab này trước khi tải lại trang.|Another tab saved changes. Back up this tab before reloading to keep any unsaved edits.
 Đã xóa CV|Resume deleted
 Chưa xóa CV vì CV hoặc danh sách đã thay đổi. Hãy xác nhận lại nếu vẫn muốn xóa.|The resume was not deleted because its contents or the workspace changed. Confirm again to delete it.

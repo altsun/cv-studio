@@ -1,3 +1,4 @@
+import { hasPrivatePDFIndex } from './workspace-storage.js';
 import { validBulletParents } from './bullets.js';
 import { translate } from './translations.js';
 
@@ -127,7 +128,7 @@ export function suggestVersion(versions) {
 const hasStrings = (object, keys) => object && keys.every(key => typeof object[key] === 'string');
 
 export function isCV(cv) {
-  return hasStrings(cv, ['name', 'role', 'contacts', 'summary']) && (cv.sourcePDF === undefined || (typeof cv.sourcePDF === 'string'
+  return !hasPrivatePDFIndex(cv) && hasStrings(cv, ['name', 'role', 'contacts', 'summary']) && (cv.sourcePDF === undefined || (typeof cv.sourcePDF === 'string'
       && cv.sourcePDF.startsWith('data:application/pdf;base64,'))) && Array.isArray(cv.sections) && (cv.appearance === undefined || (cv.appearance && typeof cv.appearance === 'object' && !Array.isArray(cv.appearance)))
     && cv.sections.every(section => hasStrings(section, ['title']) && typeof section.hidden === 'boolean'
       && Array.isArray(section.entries) && section.entries.every(entry => hasStrings(entry, Object.keys(emptyEntry()))

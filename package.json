@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.js",
-    "test": "node --test model.test.js tools/backup-recovery.test.mjs && node verification/bullet-layout/check.mjs",
+    "test": "node --test model.test.js tools/backup-recovery.test.mjs && node verification/bullet-layout/check.mjs && node verification/workspace-pdf-storage/check.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

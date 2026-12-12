@@ -1,3 +1,4 @@
+import { parseWorkspace, serializeWorkspace } from './workspace-storage.js';
 import { bodyLines, bulletContent, changeBulletLevel, remapBulletParents, validBulletParents } from './bullets.js';
 import { translate, setLanguage, language } from './translations.js';
 import { addAppearance, applyAppearance, compareCV, installExtras, repairDocumentAppearance, track } from './studio.js';
@@ -22,24 +23,31 @@ sample.draft.sections[0].entries.push({
 });
 let state = { documents: [sample], active: sample.id };
 let persistedSnapshot;
+let unreadableWorkspace = false;
 try {
   persistedSnapshot = localStorage.getItem(storageKey);
-  const stored = JSON.parse(persistedSnapshot);
+  let stored;
+  try {
+    stored = parseWorkspace(persistedSnapshot);
+  } catch {
+    unreadableWorkspace = true;
+  }
   if (stored?.documents?.length === 0 && stored.active === null) state = stored;
   else if (isBackup({ ...stored, format: storageKey }) && stored.documents.some(doc => doc.id === stored.active)) {
     stored.documents.forEach(doc => repairDocumentLanguages(repairDocumentAppearance(doc)));
     state = stored;
-  }
+  } else if (persistedSnapshot !== null) unreadableWorkspace = true;
 } catch {
-  // Start with the sample if local storage is unavailable or contains invalid data.
+  // A storage read failure must not turn an unseen workspace into a new one.
+  unreadableWorkspace = true;
 }
 
 const undo = [];
 const redo = [];
-let lastSnapshot = JSON.stringify(state);
+let lastSnapshot = serializeWorkspace(state);
 
 function checkpoint() {
-  const snapshot = JSON.stringify(state);
+  const snapshot = serializeWorkspace(state);
   if (snapshot === lastSnapshot) return;
   undo.push(lastSnapshot);
   if (undo.length > 30) undo.shift();
@@ -57,7 +65,7 @@ function travel(from, to) {
   if (!from.length) return;
   to.push(lastSnapshot);
   lastSnapshot = from.pop();
-  state = JSON.parse(lastSnapshot);
+  state = parseWorkspace(lastSnapshot);
   updateHistoryButtons();
   persist();
   render();
@@ -154,7 +162,8 @@ async function withWorkspaceLock(kind, write) {
 }
 
 function writeLocked(nextState) {
-  const next = JSON.stringify(nextState);
+  if (unreadableWorkspace) return 'unreadable';
+  const next = serializeWorkspace(nextState);
   const outcome = writeWorkspaceSnapshot(localStorage, storageKey, persistedSnapshot, next);
   if (outcome === 'saved') {
     persistedSnapshot = next;
@@ -165,6 +174,7 @@ function writeLocked(nextState) {
 
 function showSaveStatus(outcome) {
   if (outcome === 'saved') status(translate('Đã lưu lúc') + ' ' + new Date().toLocaleTimeString(document.documentElement.lang));
+  else if (outcome === 'unreadable') status('Không đọc được dữ liệu CV đã lưu. Bản lưu cũ trong trình duyệt chưa bị ghi đè.', true);
   else status(outcome === 'conflict' ? conflictMessage : autosaveError, true);
 }
 

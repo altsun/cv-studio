@@ -13,6 +13,8 @@ CV Studio là ứng dụng web tạo và chỉnh sửa CV bằng tiếng Việt 
 - Lưu, so sánh phiên bản, sao lưu và khôi phục dữ liệu.
 - Đối chiếu từ khóa với mô tả công việc và chia sẻ bản sao CV qua liên kết.
 
+Trong cùng một CV, bản nháp và các phiên bản dùng chung chỉ một bản lưu trình duyệt cho mỗi PDF gốc giống hệt nhau. JSON v1 vẫn chứa đủ PDF gốc cho từng bản nháp và phiên bản; tệp sao lưu vẫn có thể vượt giới hạn nhập. Các PDF gốc khác nhau vẫn tính vào giới hạn lưu trữ.
+
 ## Chạy trên máy
 
 Cài Node.js 24 trở lên và npm. Chạy các lệnh sau từ thư mục dự án.
