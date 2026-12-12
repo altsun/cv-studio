@@ -46,3 +46,21 @@ copy is not guaranteed to fit; migration does not delete v1 to make room. This
 checks separation and preservation within the shared Web Lock model, not
 arbitrary developer-tools writes, browser eviction, or automatic merging of
 edits across versions.
+
+## Recovery exports and PDF import transactions
+
+The same command checks 96 export states (readable/unreadable, raw absent or
+present including empty input, empty/populated document sets, active present or
+missing) and 24 PDF transaction states (same, different or detached document;
+saved, conflicting, unavailable or unreadable writes). Ordinary v1 exports
+contain exactly the requested in-memory CVs. Only the explicit raw action
+returns the saved unreadable snapshot. A failed PDF creation or version import
+does not add anything to the workspace. Success preserves the original PDF
+bytes and any unrelated CV. Three weakened controls (raw on normal export,
+optimistic version commit and optimistic new-CV commit) must fail.
+
+Browser regression uses synthetic JSON and a generated PDF. The bounded model
+assumes a shared lock, synchronous compare-and-write, and atomic Storage writes;
+it does not prove native quota limits, restoration into an older build, or
+what survives browser eviction. / Kiểm tra 96 trạng thái xuất và 24 trạng thái
+nhập PDF; loại ba đối chứng sai. Không khẳng định hạn mức mọi trình duyệt.

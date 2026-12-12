@@ -45,13 +45,20 @@ test('a malformed private PDF reference does not overwrite the existing workspac
   await expect(page.locator('#status')).toContainText('has not been overwritten');
   expect(await page.evaluate(() => localStorage.getItem('cv-studio-workspace-v2'))).toBe(raw);
   const menu = page.getByRole('button', { name: 'Open menu', exact: true });
-  if (await menu.isVisible()) await menu.click();
-  await page.locator('#export-json').click();
-  await expect(page.locator('#status')).toContainText('Cannot export an individual resume');
-  if (await menu.isVisible()) await menu.click();
-  const [recovery] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
+  for (const scope of ['export-json', 'backup']) {
+    if (await menu.isVisible()) await menu.click();
+    const [exported] = await Promise.all([page.waitForEvent('download'), page.locator('#' + scope).click()]);
+    const json = JSON.parse(await readFile(await exported.path(), 'utf8'));
+    expect(json).toMatchObject({ format: 'cv-studio-v1', version: 1 });
+    expect(json.documents).toHaveLength(1);
+    expect(json.documents[0].draft.name).toBe('Uncommitted text');
+    expect(JSON.stringify(json)).not.toContain('Broken fixture');
+    await expect(page.locator('#status')).toContainText("Exported this session's work");
+  }
+  const [recovery] = await Promise.all([page.waitForEvent('download'), page.locator('#download-raw-recovery').click()]);
   expect(recovery.suggestedFilename()).toBe('cv-studio-workspace-raw-recovery.json');
   expect(await readFile(await recovery.path(), 'utf8')).toBe(raw);
+  expect(await page.evaluate(() => localStorage.getItem('cv-studio-workspace-v2'))).toBe(raw);
 });
 
 const legacyKey = 'cv-studio-v1';
@@ -91,6 +98,15 @@ test('migration preserves legacy bytes and an old-build write cannot alter v2', 
   await expect(page.getByLabel('Full name')).toHaveValue('Saved in the new app');
   await expect(page.locator('#documents option')).toHaveCount(2);
   expect(await page.evaluate(key => localStorage.getItem(key), legacyKey)).toBe('older build changed legacy bytes');
+  const menu = page.getByRole('button', { name: 'Open menu', exact: true });
+  if (await menu.isVisible()) await menu.click();
+  let warning;
+  page.once('dialog', async dialog => { warning = dialog.message(); await dialog.accept(); });
+  await page.locator('#delete').click();
+  await expect(page.locator('#status')).toContainText('Resume deleted');
+  expect(warning).toContain('Any copy in the older editor is not deleted');
+  expect(await page.evaluate(key => localStorage.getItem(key), legacyKey)).toBe('older build changed legacy bytes');
+  expect(await page.locator('#documents option').allTextContents()).toEqual(['Two']);
 });
 
 test('failed v2 migration preserves and exports the legacy workspace', async ({ page }) => {
@@ -117,3 +133,63 @@ test('failed v2 migration preserves and exports the legacy workspace', async ({ 
   expect(exported.format).toBe('cv-studio-v1');
   expect(exported.documents).toEqual(JSON.parse(legacy).documents);
 });
+
+
+function readableSyntheticPDF() {
+  const stream = 'BT /F1 18 Tf 40 720 Td (Synthetic PDF only) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(pdf.length);
+    pdf += (index + 1) + ' 0 obj\n' + object + '\nendobj\n';
+  }
+  const xref = pdf.length;
+  pdf += 'xref\n0 6\n0000000000 65535 f \n'
+    + offsets.map(value => String(value).padStart(10, '0') + ' 00000 n \n').join('')
+    + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return Buffer.from(pdf, 'ascii');
+}
+
+for (const importAsVersion of [false, true]) {
+  test('a rejected PDF ' + (importAsVersion ? 'version' : 'resume') + ' does not block unrelated autosaves', async ({ page }) => {
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'cv-studio-workspace-v2' && value.includes('data:application/pdf;base64,')) {
+          throw new DOMException('Synthetic quota fixture', 'QuotaExceededError');
+        }
+        return set.call(this, key, value);
+      };
+    });
+    await page.goto('/?lang=en');
+    await expect(page.locator('#status')).toContainText('Saved at');
+    const read = () => page.evaluate(key => localStorage.getItem(key), modernKey);
+    const before = await read();
+    await page.locator('#file').setInputFiles({
+      name: 'synthetic-only.pdf', mimeType: 'application/pdf', buffer: readableSyntheticPDF(),
+    });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('textarea')).toHaveValue(/Synthetic PDF only/);
+    if (importAsVersion) {
+      await dialog.getByRole('button', { name: /add.*version/i }).click();
+      await dialog.getByLabel('Version name').fill('v-failed');
+      await dialog.getByRole('button', { name: /save.*import/i }).click();
+    } else await dialog.getByRole('button', { name: /create.*resume/i }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Could not save the original PDF');
+    expect(await read()).toBe(before);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByLabel('Full name').fill('Still editable');
+    await expect(page.locator('#status')).toContainText('Saved at');
+    expect(JSON.parse(await read()).documents).toHaveLength(1);
+    expect(JSON.parse(await read()).documents[0]).toMatchObject({ draft: { name: 'Still editable' }, versions: [] });
+    await page.reload();
+    await expect(page.getByLabel('Full name')).toHaveValue('Still editable');
+  });
+}

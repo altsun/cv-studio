@@ -440,12 +440,12 @@ for (const operation of ['delete', 'switch', 'none']) {
 
     await expect(page.locator('#workspace-pending')).toBeHidden();
     const before = await storedCVs(page);
-    await review.getByRole('button', { name: 'Thêm phiên bản vào CV đang mở' }).click();
+    await review.getByRole('button', { name: 'Add a version to the open resume' }).click();
 
     if (operation === 'none') {
-      const form = page.getByRole('dialog', { name: 'Đặt số cho phiên bản nhập' });
+      const form = page.getByRole('dialog', { name: 'Name the imported version' });
       await form.locator('input').first().fill('v9');
-      await form.getByRole('button', { name: 'Lưu phiên bản nhập' }).click();
+      await form.getByRole('button', { name: 'Save imported version' }).click();
       await expect.poll(async () => (await storedCVs(page))[0].versions
         .some(version => version.cv.name === 'Edited Candidate')).toBe(true);
       return;
@@ -453,7 +453,7 @@ for (const operation of ['delete', 'switch', 'none']) {
     await expect(review.getByRole('alert')).toContainText('The target resume changed');
     await expect(review.locator('textarea')).toHaveValue('Edited Candidate\nEngineer');
     expect(await storedCVs(page)).toEqual(before);
-    await review.getByRole('button', { name: 'Tạo CV riêng từ tệp' }).click();
+    await review.getByRole('button', { name: 'Create a separate resume from this file' }).click();
     await expect.poll(async () => (await storedCVs(page)).find(doc => doc.label === 'resume')?.draft.name)
       .toBe('Edited Candidate');
   });

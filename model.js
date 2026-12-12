@@ -153,6 +153,14 @@ export function createBackupJSON(state, scope) {
   return documents.length ? JSON.stringify({ format: BACKUP_FORMAT, version: 1, documents }) : null;
 }
 
+// Recovery bytes and the editable session are independent export scopes.
+export function createWorkspaceExport(state, scope, unreadable, rawSnapshot) {
+  const json = scope === 'raw'
+    ? (unreadable && typeof rawSnapshot === 'string' ? rawSnapshot : null)
+    : createBackupJSON(state, scope);
+  return json === null ? null : { json };
+}
+
 export const canImportFileSize = bytes => bytes <= BACKUP_MAX_BYTES;
 
 export function workspaceWritePresentation(pending, unsaved) {
@@ -330,4 +338,17 @@ export function matchingSectionIndices(titles, query) {
   const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').trim();
   const needle = fold(query);
   return titles.flatMap((title, index) => fold(title).includes(needle) ? [index] : []);
+}
+
+// Called under the workspace lock. A failed PDF save cannot poison later edits.
+export function commitImportedVersion(state, target, label, note, cv, write) {
+  const index = state.documents.indexOf(target);
+  if (index < 0 || state.active !== target.id) return 'cancelled';
+  const candidate = { ...target, versions: target.versions.slice() };
+  saveVersion(candidate, label, note, cv);
+  const documents = state.documents.slice();
+  documents[index] = candidate;
+  const outcome = write({ ...state, documents });
+  if (outcome === 'saved') target.versions = candidate.versions;
+  return outcome;
 }

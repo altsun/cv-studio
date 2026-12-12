@@ -135,3 +135,80 @@ for (const check of [
   invalidMigration++;
 }
 console.log(`${transitions} namespace/migration transitions checked; ${invalidMigration} invalid controls rejected`);
+
+const { createWorkspaceExport, commitBackupImport, commitImportedVersion } = await import('../../model.js');
+function verifyExports(exporter) {
+  let n = 0;
+  for (const unreadable of [true, false]) for (const raw of [null, '', 'broken{☀', 'sentinel raw data']) {
+    for (const active of ['a', 'b', null, 'missing']) for (const size of [0, 1, 2]) {
+      const documents = [doc('a', [1, 1]), doc('b', [2])].slice(0, size);
+      const state = { documents, active };
+      const before = structuredClone(state);
+      assert.deepEqual(exporter(state, 'raw', unreadable, raw),
+        unreadable && raw !== null ? { json: raw } : null);
+      for (const scope of ['all', 'active']) {
+        const expected = scope === 'all' ? documents : documents.filter(d => d.id === active);
+        const result = exporter(state, scope, unreadable, raw);
+        if (expected.length) {
+          assert.deepEqual(parseBackupJSON(result.json), expected);
+          assert(!result.json.includes('__cvStudioLocalPDF'));
+        } else assert.equal(result, null);
+      }
+      assert.deepEqual(state, before);
+      n++;
+    }
+  }
+  return n;
+}
+
+function verifyPDFTransaction(commitVersion, commitResume) {
+  let n = 0;
+  for (const selected of ['a', 'b']) for (const targetId of ['a', 'b', 'detached']) {
+    for (const writeOutcome of ['saved', 'conflict', 'unavailable', 'unreadable']) {
+      const state = { documents: [doc('a', [1]), doc('b', [0])], active: selected };
+      const target = state.documents.find(d => d.id === targetId) ?? doc('detached', [0]);
+      const original = cv('Synthetic PDF', sources[2]);
+      const before = structuredClone(state);
+      let snapshot = structuredClone(state);
+      let writes = 0;
+      const result = commitVersion(state, target, 'pdf', 'Fixture', original, candidate => {
+        assert.deepEqual(state, before, 'no in-memory change until durable write');
+        writes++;
+        if (writeOutcome === 'saved') snapshot = parseWorkspace(serializeWorkspace(candidate));
+        return writeOutcome;
+      });
+      if (selected !== targetId) {
+        assert.equal(result, 'cancelled');
+        assert.equal(writes, 0);
+      } else {
+        assert.equal(result, writeOutcome);
+        assert.equal(writes, 1);
+      }
+      if (result === 'saved') {
+        assert.deepEqual(target.versions[0].cv, original);
+        assert.deepEqual(snapshot, state);
+        assert.deepEqual(state.documents.find(d => d.id !== targetId), before.documents.find(d => d.id !== targetId));
+      } else assert.deepEqual(state, before);
+      const newResume = doc('separate', [2]);
+      const preCreate = structuredClone(state);
+      const next = commitResume(state, [newResume], candidate => {
+        assert.deepEqual(state, preCreate);
+        assert.deepEqual(candidate, { documents: [...preCreate.documents, newResume], active: newResume.id });
+        return writeOutcome === 'saved';
+      });
+      assert.deepEqual(next, writeOutcome === 'saved' ? { documents: [...preCreate.documents, newResume], active: newResume.id } : null);
+      assert.deepEqual(state, preCreate);
+      n++;
+    }
+  }
+  return n;
+}
+const exportCases = verifyExports(createWorkspaceExport);
+const pdfCases = verifyPDFTransaction(commitImportedVersion, commitBackupImport);
+assert.throws(() => verifyExports((state, scope, unreadable, raw) =>
+  unreadable && scope !== 'raw' ? { json: raw } : createWorkspaceExport(state, scope, unreadable, raw)), Error);
+assert.throws(() => verifyPDFTransaction((state, target, label, note, cv, write) =>
+  commitImportedVersion(state, target, label, note, cv, next => { write(next); return 'saved'; }), commitBackupImport), Error);
+assert.throws(() => verifyPDFTransaction(commitImportedVersion,
+  (state, docs, write) => commitBackupImport(state, docs, next => { write(next); return true; })), Error);
+console.log(`${exportCases} export states and ${pdfCases} PDF transaction states verified; three negative controls rejected`);
