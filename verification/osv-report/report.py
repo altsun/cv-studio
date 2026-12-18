@@ -19,6 +19,15 @@ LOCK = "package-lock.json"
 NO_MATCH = "SCANNER RETURNED NO MATCHES (DATABASE DECODING NOT FULLY VERIFIED)"
 FINDINGS, UNKNOWN = "FINDINGS", "NOT SCANNED"
 NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9._-]+"
+# Known inverted SEMVER intervals in the official OSV npm snapshot. Treat only
+# these exact source intervals as out-of-scope metadata when no such package
+# is locked. Do not reconstruct, erase, or rewrite the data passed to OSV.
+KNOWN_INVERTED_NPM_INTERVALS = frozenset({
+    ("GHSA-4627-w373-375v", "grunt-radical",
+     (("introduced", "0.0.14"), ("fixed", "0.0.13"))),
+    ("GHSA-82jv-9wjw-pqh6", "derby",
+     (("introduced", "4.0.0-beta1"), ("fixed", "4.0.0-beta.11"))),
+})
 VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[a-zA-Z0-9.-]+)?(?:\+[a-zA-Z0-9.-]+)?"
 
 
@@ -142,7 +151,7 @@ def semver_key(value):
     ))
 
 
-def validate_semver_events(events):
+def validate_semver_events(events, *, known_out_of_scope=False):
     starts, ends = [], []
     marks = set()
     for point in events:
@@ -160,7 +169,10 @@ def validate_semver_events(events):
         raise ValueError("Incomplete or inconsistent SEMVER range")
     first = min(starts)
     if any(end < first or (mark == "fixed" and end == first) for mark, end in ends):
+        if known_out_of_scope:
+            return False
         raise ValueError("SEMVER range ends before it begins")
+    return True
 
 
 def optional_fields(record, strings=(), string_lists=(), objects=()):
@@ -171,7 +183,7 @@ def optional_fields(record, strings=(), string_lists=(), objects=()):
                 raise ValueError("Malformed known advisory field")
 
 
-def advisory_record(record):
+def advisory_record(record, locked_names=None, out_of_scope=None):
     """Validate supported advisory fields, return whether active npm data exists."""
     if (not isinstance(record, dict) or not isinstance(record.get("id"), str) or
             not record["id"].strip() or not osv_timestamp(record.get("modified")) or
@@ -206,6 +218,7 @@ def advisory_record(record):
                 any(not isinstance(version, str) or not version for version in versions) or
                 not isinstance(ranges, list)):
             raise ValueError("Malformed npm versions or ranges")
+        usable = bool(versions)
         for span in ranges:
             if (not isinstance(span, dict) or span.get("type") not in ("SEMVER", "ECOSYSTEM", "GIT")
                     or not isinstance(span.get("events"), list) or not span["events"]):
@@ -217,12 +230,22 @@ def advisory_record(record):
                         not isinstance(next(iter(point.values())), str) or not next(iter(point.values()))):
                     raise ValueError("Malformed npm range event")
             if span["type"] == "SEMVER":
-                validate_semver_events(span["events"])
-        active_npm |= "withdrawn" not in record and bool(versions or ranges)
+                fingerprint = (record["id"], package["name"],
+                               tuple(next(iter(point.items())) for point in span["events"]))
+                known_out_of_scope = (
+                    locked_names is not None and package["name"] not in locked_names
+                    and fingerprint in KNOWN_INVERTED_NPM_INTERVALS
+                )
+                if not validate_semver_events(span["events"], known_out_of_scope=known_out_of_scope):
+                    if out_of_scope is not None:
+                        out_of_scope.add(fingerprint)
+                    continue
+            usable = True
+        active_npm |= "withdrawn" not in record and usable
     return active_npm
 
 
-def accepted_database(headers, path, now):
+def accepted_database(headers, path, now, locked_names=None, out_of_scope=None):
     dates = [row.split(":", 1)[1].strip() for row in headers.splitlines()
              if row.lower().startswith("last-modified:")]
     if len(dates) != 1:
@@ -246,7 +269,7 @@ def accepted_database(headers, path, now):
                 if not entry.filename.endswith(".json"):
                     continue
                 record = json.loads(raw, object_pairs_hook=distinct_object)
-                found |= advisory_record(record)
+                found |= advisory_record(record, locked_names, out_of_scope)
                 key = record["id"]
                 if key in identities:
                     return False
@@ -300,6 +323,7 @@ def permit_mount_read(locks, db):
 
 def report():
     verdict, ids = UNKNOWN, set()
+    out_of_scope = set()
     try:
         with tempfile.TemporaryDirectory() as tmp:
             meta = sp.check_output(["git", "ls-tree", "HEAD", "--", LOCK], stdin=sp.DEVNULL, timeout=10)
@@ -315,8 +339,10 @@ def report():
                           "180", "--max-filesize", "536870912", "--dump-header", str(headers),
                           "--output", str(archive), "--write-out", "%{http_code}", DB_URL],
                          capture_output=True, timeout=190)
+            locked_names = frozenset(name for name, _ in expected)
             if (result.returncode or result.stdout != b"200" or
-                    not accepted_database(headers.read_text(), archive, dt.datetime.now(dt.timezone.utc))):
+                    not accepted_database(headers.read_text(), archive, dt.datetime.now(dt.timezone.utc),
+                                          locked_names, out_of_scope)):
                 raise ValueError("Fresh OSV npm archive unavailable")
             permit_mount_read(locks, db)
             verdict, ids = classify(expected, *scan_receipt(locks, db))
@@ -324,6 +350,9 @@ def report():
         pass
     qualifier = f" ({len(ids)} distinct advisories)" if verdict == FINDINGS else ""
     print(f"{LOCK}: {verdict}{qualifier}")
+    if verdict != UNKNOWN and out_of_scope:
+        print(f"Known inverted upstream intervals outside this lock: {len(out_of_scope)} "
+              "(archive unchanged; matching those package names fails closed)")
     # Operational incompleteness is visible. Findings do not block a merge.
     return 2 if verdict == UNKNOWN else 0
 
@@ -468,6 +497,46 @@ def policy_check(raw_lock):
     for known_field, invalid in (("summary", []), ("details", 7), ("aliases", [False]),
                                  ("database_specific", "not an object")):
         assert not accepted({**advisory, known_field: invalid}), known_field
+    # Independent known-answer cases from the public snapshot. Indices encode
+    # the two approved triples; every other identity/event pairing must fail.
+    historical_keys = ("GHSA-4627-w373-375v", "GHSA-82jv-9wjw-pqh6", "SYNTHETIC-OTHER")
+    historical_names = ("grunt-radical", "derby", "other-pkg")
+    historical_events = (
+        [{"introduced": "0.0.14"}, {"fixed": "0.0.13"}],
+        [{"introduced": "4.0.0-beta1"}, {"fixed": "4.0.0-beta.11"}],
+        [{"introduced": "4.0.0-beta1"}, {"fixed": "4.0.0-beta.10"}],
+        [{"introduced": "0.0.14"}, {"fixed": "0.0.12"}],
+    )
+    permitted = {(0, 0, 0), (1, 1, 1)}
+    interval_cases = 0
+    for i, j, k in itertools.product(range(3), range(3), range(4)):
+        sample = {
+            **advisory, "id": historical_keys[i],
+            "affected": [{
+                "package": {"ecosystem": "npm", "name": historical_names[j]},
+                "ranges": [{"type": "SEMVER", "events": historical_events[k]}],
+            }],
+        }
+        for scope, absent in (
+            (None, False),
+            (frozenset({"synthetic-only"}), True),
+            (frozenset({"synthetic-only", historical_names[j]}), False),
+        ):
+            # The bad interval alone must never satisfy the active-data floor;
+            # a valid sibling makes an otherwise complete receipt reachable.
+            for healthy_sibling in (False, True):
+                bundle = BytesIO()
+                with zipfile.ZipFile(bundle, "w") as archive:
+                    archive.writestr("candidate.json", json.dumps(sample))
+                    if healthy_sibling:
+                        archive.writestr("valid.json", json.dumps(advisory))
+                exceptions = set()
+                actual = accepted_database(stamp(0), bundle, now, scope, exceptions)
+                allowed = (i, j, k) in permitted and absent
+                assert actual == (allowed and healthy_sibling), (i, j, k, scope)
+                assert len(exceptions) == int(allowed), (i, j, k, scope)
+                interval_cases += 1
+    print(f"{interval_cases} interval identity, scope, and active-data partition controls")
     assert NO_MATCH == "SCANNER RETURNED NO MATCHES (DATABASE DECODING NOT FULLY VERIFIED)"
     print(f"{count} bounded receipt states, both outcome witnesses, and path/archive/schema controls passed.")
 
