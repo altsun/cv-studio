@@ -1,0 +1,510 @@
+"""Offline, advisory-only OSV report for the exact committed npm lock."""
+import datetime as dt
+import email.utils
+from io import BytesIO
+import itertools
+import json
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+from urllib.parse import urlsplit
+import zipfile
+import zlib
+
+IMAGE = "ghcr.io/google/osv-scanner:v2.8.0@sha256:50fc3820dc8119bb4475c8d2ae4a0c9483b66335595a9e0efa4dad230faa5b90"
+DB_URL = "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip"
+LOCK = "package-lock.json"
+NO_MATCH = "SCANNER RETURNED NO MATCHES (DATABASE DECODING NOT FULLY VERIFIED)"
+FINDINGS, UNKNOWN = "FINDINGS", "NOT SCANNED"
+NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9._-]+"
+VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[a-zA-Z0-9.-]+)?(?:\+[a-zA-Z0-9.-]+)?"
+
+
+def distinct_object(pairs):
+    result = {}
+    for key, val in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON member")
+        result[key] = val
+    return result
+
+
+def package_at_path(path):
+    """Parse node_modules directories, not substrings within package names."""
+    parts = path.split("/")
+    index = 0
+    while index < len(parts):
+        if parts[index] != "node_modules" or index + 1 >= len(parts):
+            raise ValueError("Unsupported npm dependency path")
+        start = index + 1
+        index = start + (2 if parts[start].startswith("@") else 1)
+        name = "/".join(parts[start:index])
+        if not re.fullmatch(NAME, name):
+            raise ValueError("Unsupported npm package path")
+    return name
+
+
+def inventory(raw):
+    """Only supported npm lock v3 registry entries; reject unknown input."""
+    document = json.loads(raw, object_pairs_hook=distinct_object)
+    if not isinstance(document, dict) or document.get("lockfileVersion") != 3:
+        raise ValueError("Not npm lock v3")
+    packages = document.get("packages")
+    if not isinstance(packages, dict) or not isinstance(packages.get(""), dict):
+        raise ValueError("Missing workspace root")
+    expected = set()
+    for path, record in packages.items():
+        if not path:
+            continue
+        slot = package_at_path(path)
+        if not isinstance(record, dict) or record.get("link"):
+            raise ValueError("Unsupported npm dependency kind")
+        name = record.get("name", slot)
+        version = record.get("version")
+        resolved = record.get("resolved")
+        if (not isinstance(name, str) or not re.fullmatch(NAME, name) or
+                not isinstance(version, str) or not re.fullmatch(VERSION, version) or
+                not isinstance(resolved, str)):
+            raise ValueError("Unsupported npm package record")
+        url = urlsplit(resolved)
+        if (url.scheme, url.netloc) != ("https", "registry.npmjs.org") or url.query or url.fragment:
+            raise ValueError("Unsupported package registry")
+        expected.add((name, version))
+    if not expected:
+        raise ValueError("Empty npm package inventory")
+    return expected
+
+
+def classify(expected, status, payload, diagnostics=False):
+    if not expected or diagnostics or status not in (0, 1) or not isinstance(payload, dict) or payload.get("errors"):
+        return UNKNOWN, set()
+    results = payload.get("results")
+    if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
+        return UNKNOWN, set()
+    row = results[0]
+    source = row.get("source")
+    if not isinstance(source, dict) or source.get("path") not in (LOCK, "./" + LOCK, "/locks/" + LOCK):
+        return UNKNOWN, set()
+    packages = row.get("packages")
+    if not isinstance(packages, list) or not packages:
+        return UNKNOWN, set()
+    seen, advisories = set(), set()
+    for entry in packages:
+        if not isinstance(entry, dict) or not isinstance(entry.get("package"), dict):
+            return UNKNOWN, set()
+        package = entry["package"]
+        name, version = package.get("name"), package.get("version")
+        if package.get("ecosystem") != "npm" or not isinstance(name, str) or not isinstance(version, str):
+            return UNKNOWN, set()
+        seen.add((name, version))
+        results = entry.get("vulnerabilities", [])
+        if not isinstance(results, list) or any(
+            not isinstance(v, dict) or not isinstance(v.get("id"), str) or not v["id"].strip() for v in results
+        ):
+            return UNKNOWN, set()
+        advisories.update(v["id"] for v in results)
+    if seen != expected or status != int(bool(advisories)):
+        return UNKNOWN, set()
+    return (FINDINGS if advisories else NO_MATCH), advisories
+
+
+def osv_timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+        r"(?:\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value,
+    ):
+        return False
+    try:
+        dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def semver_key(value):
+    match = re.fullmatch(
+        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+        r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+        r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+        value,
+    )
+    if not match:
+        raise ValueError("Invalid SEMVER endpoint")
+    major, minor, patch, pre = match.groups()
+    identifiers = pre.split(".") if pre else []
+    if any(x.isdigit() and len(x) > 1 and x[0] == "0" for x in identifiers):
+        raise ValueError("Invalid SEMVER prerelease")
+    numeric_key = lambda x: (len(x), x)  # ASCII numerals; avoids converting unbounded numbers.
+    return (1, *(numeric_key(x) for x in (major, minor, patch)), pre is None, tuple(
+        (0, numeric_key(x)) if x.isdigit() else (1, x) for x in identifiers
+    ))
+
+
+def validate_semver_events(events):
+    starts, ends = [], []
+    marks = set()
+    for point in events:
+        mark, value = next(iter(point.items()))
+        marks.add(mark)
+        if mark == "limit" and value == "*":
+            continue
+        key = (0,) if mark == "introduced" and value == "0" else semver_key(value)
+        if mark == "introduced":
+            starts.append(key)
+        elif mark in ("fixed", "last_affected"):
+            ends.append((mark, key))
+    # OSV recommends sorted input but accepts unsorted events; limits are evaluated separately.
+    if not starts or {"fixed", "last_affected"} <= marks:
+        raise ValueError("Incomplete or inconsistent SEMVER range")
+    first = min(starts)
+    if any(end < first or (mark == "fixed" and end == first) for mark, end in ends):
+        raise ValueError("SEMVER range ends before it begins")
+
+
+def optional_fields(record, strings=(), string_lists=(), objects=()):
+    for names, kind in ((strings, str), (string_lists, list), (objects, dict)):
+        for name in names:
+            if name in record and (not isinstance(record[name], kind) or
+                    (kind is list and any(not isinstance(element, str) for element in record[name]))):
+                raise ValueError("Malformed known advisory field")
+
+
+def advisory_record(record):
+    """Validate supported advisory fields, return whether active npm data exists."""
+    if (not isinstance(record, dict) or not isinstance(record.get("id"), str) or
+            not record["id"].strip() or not osv_timestamp(record.get("modified")) or
+            ("withdrawn" in record and not osv_timestamp(record["withdrawn"]))):
+        raise ValueError("Malformed advisory identity")
+    # Bounded structural checks, not equivalence to the scanner's protobuf decoder.
+    optional_fields(record, strings=("schema_version", "schemaVersion", "summary", "details"),
+                    string_lists=("aliases", "upstream", "related"),
+                    objects=("database_specific", "databaseSpecific"))
+    if "published" in record and not osv_timestamp(record["published"]):
+        raise ValueError("Malformed publication timestamp")
+    affected = record.get("affected", [])
+    if not isinstance(affected, list):
+        raise ValueError("Malformed affected inventory")
+    active_npm = False
+    for entry in affected:
+        if not isinstance(entry, dict):
+            raise ValueError("Malformed affected package")
+        optional_fields(entry, objects=("ecosystem_specific", "ecosystemSpecific",
+                                        "database_specific", "databaseSpecific"))
+        package = entry.get("package")
+        if package is None:
+            continue  # OSV can describe a repository without a package identity.
+        if (not isinstance(package, dict) or not isinstance(package.get("ecosystem"), str)
+                or not isinstance(package.get("name"), str) or not package["name"].strip()):
+            raise ValueError("Malformed advisory package identity")
+        optional_fields(package, strings=("purl",))
+        if package["ecosystem"] != "npm":
+            continue
+        versions, ranges = entry.get("versions", []), entry.get("ranges", [])
+        if (not isinstance(versions, list) or
+                any(not isinstance(version, str) or not version for version in versions) or
+                not isinstance(ranges, list)):
+            raise ValueError("Malformed npm versions or ranges")
+        for span in ranges:
+            if (not isinstance(span, dict) or span.get("type") not in ("SEMVER", "ECOSYSTEM", "GIT")
+                    or not isinstance(span.get("events"), list) or not span["events"]):
+                raise ValueError("Malformed npm range")
+            optional_fields(span, strings=("repo",), objects=("database_specific", "databaseSpecific"))
+            for point in span["events"]:
+                if (not isinstance(point, dict) or len(point) != 1 or
+                        next(iter(point)) not in ("introduced", "fixed", "last_affected", "limit") or
+                        not isinstance(next(iter(point.values())), str) or not next(iter(point.values()))):
+                    raise ValueError("Malformed npm range event")
+            if span["type"] == "SEMVER":
+                validate_semver_events(span["events"])
+        active_npm |= "withdrawn" not in record and bool(versions or ranges)
+    return active_npm
+
+
+def accepted_database(headers, path, now):
+    dates = [row.split(":", 1)[1].strip() for row in headers.splitlines()
+             if row.lower().startswith("last-modified:")]
+    if len(dates) != 1:
+        return False
+    try:
+        fetched = email.utils.parsedate_to_datetime(dates[0])
+        if fetched.tzinfo is None or not dt.timedelta(0) <= now - fetched <= dt.timedelta(days=7):
+            return False
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            if (not 0 < len(members) <= 250000 or
+                    len({entry.filename for entry in members}) != len(members) or
+                    any(entry.file_size > 16 * 1024**2 for entry in members) or
+                    not 0 < sum(entry.file_size for entry in members) <= 2 * 1024**3):
+                return False
+            found, identities = False, set()
+            for entry in members:
+                if entry.is_dir():
+                    continue
+                raw = archive.read(entry)  # Read to EOF: validates CRC even for non-JSON members.
+                if not entry.filename.endswith(".json"):
+                    continue
+                record = json.loads(raw, object_pairs_hook=distinct_object)
+                found |= advisory_record(record)
+                key = record["id"]
+                if key in identities:
+                    return False
+                identities.add(key)
+            return found
+    except (TypeError, ValueError, OverflowError, OSError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
+        return False
+
+def run(args, **options):
+    return sp.run(args, check=False, stdin=sp.DEVNULL, **options)
+
+
+def scan_receipt(locks, db):
+    image = run(["docker", "pull", "--platform=linux/amd64", IMAGE],
+                capture_output=True, timeout=180)
+    if image.returncode:
+        return 2, None, True
+    # Only copied lock and fresh DB are mounted. Do not stream scanner output.
+    command = ["docker", "run", "--rm", "--platform=linux/amd64", "--network=none",
+               "--cap-drop=ALL", "--read-only", "--security-opt=no-new-privileges",
+               "--user=65534:65534", "--tmpfs", "/tmp:rw,nosuid,nodev",
+               "--env", "HOME=/tmp", "--env", "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/db",
+               "--mount", f"type=bind,src={locks},dst=/locks,readonly",
+               "--mount", f"type=bind,src={db},dst=/db,readonly", "--workdir", "/locks",
+               IMAGE, "scan", "source", "--offline", "--all-packages", "--format=json",
+               "--verbosity=warn", "--config", "/locks/osv-scanner.toml",
+               "--lockfile", "/locks/package-lock.json"]
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        result = run(command, stdout=stdout, stderr=stderr, timeout=180)
+        if stderr.tell() or not 0 < stdout.tell() <= 16 * 1024**2:
+            return result.returncode, None, True
+        stdout.seek(0)
+        return result.returncode, json.load(stdout, object_pairs_hook=distinct_object), False
+
+
+def directories(base, raw):
+    locks, db = Path(base) / "locks", Path(base) / "db"
+    ecosystem = db / "osv-scalibr" / "npm"
+    locks.mkdir()
+    ecosystem.mkdir(parents=True)
+    (locks / LOCK).write_bytes(raw)
+    (locks / "osv-scanner.toml").write_text("\n", encoding="utf-8")
+    return locks, db, ecosystem / "all.zip"
+
+
+def permit_mount_read(locks, db):
+    for root in (locks, db):
+        for entry in itertools.chain([root], root.rglob("*")):
+            entry.chmod(0o555 if entry.is_dir() else 0o444)
+
+
+def report():
+    verdict, ids = UNKNOWN, set()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = sp.check_output(["git", "ls-tree", "HEAD", "--", LOCK], stdin=sp.DEVNULL, timeout=10)
+            if not meta.startswith(b"100644 blob ") or not meta.endswith(b"\tpackage-lock.json\n"):
+                raise ValueError("Not an ordinary committed root lock")
+            raw = sp.check_output(["git", "show", "HEAD:" + LOCK], stdin=sp.DEVNULL, timeout=10)
+            if not 0 < len(raw) <= 16 * 1024**2:
+                raise ValueError("Empty or oversized lock")
+            expected = inventory(raw)
+            locks, db, archive = directories(tmp, raw)
+            headers = Path(tmp) / "headers"
+            result = run(["curl", "--disable", "--silent", "--fail", "--proto", "=https", "--max-time",
+                          "180", "--max-filesize", "536870912", "--dump-header", str(headers),
+                          "--output", str(archive), "--write-out", "%{http_code}", DB_URL],
+                         capture_output=True, timeout=190)
+            if (result.returncode or result.stdout != b"200" or
+                    not accepted_database(headers.read_text(), archive, dt.datetime.now(dt.timezone.utc))):
+                raise ValueError("Fresh OSV npm archive unavailable")
+            permit_mount_read(locks, db)
+            verdict, ids = classify(expected, *scan_receipt(locks, db))
+    except (ValueError, OSError, RecursionError, sp.SubprocessError):
+        pass
+    qualifier = f" ({len(ids)} distinct advisories)" if verdict == FINDINGS else ""
+    print(f"{LOCK}: {verdict}{qualifier}")
+    # Operational incompleteness is visible. Findings do not block a merge.
+    return 2 if verdict == UNKNOWN else 0
+
+
+# Fixed names and positive/negative expectations, independent of npm parser/OSV output.
+FIXTURE = {
+    "name": "synthetic-cv-lock", "lockfileVersion": 3,
+    "packages": {
+        "": {"name": "synthetic-cv-lock", "dependencies": {"@cv-fixture/item": "1.2.3"},
+             "optionalDependencies": {"optional-fixture": "4.0.0"}},
+        "node_modules/@cv-fixture/item": {"version": "1.2.3",
+                                         "resolved": "https://registry.npmjs.org/@cv-fixture/item/-/item-1.2.3.tgz"},
+        "node_modules/optional-fixture": {"version": "4.0.0", "optional": True, "os": ["darwin"],
+                                          "resolved": "https://registry.npmjs.org/optional-fixture/-/optional-fixture-4.0.0.tgz"},
+    },
+}
+KNOWN = {("@cv-fixture/item", "1.2.3"), ("optional-fixture", "4.0.0")}
+ADVISORY = "GHSA-hh3w-4fxx-97hv"
+
+
+def policy_check(raw_lock):
+    assert inventory(json.dumps(FIXTURE)) == KNOWN
+    assert inventory(raw_lock)
+    # Literal lock witnesses: the package can contain the delimiter text.
+    dependency = {"version": "1.2.3", "resolved": "https://registry.npmjs.org/item/-/item-1.2.3.tgz"}
+    for path, name in (
+        ("node_modules/my-node_modules/node_modules/child", "child"),
+        ("node_modules/@cv-fixture/my-node_modules/node_modules/@child/node_modules-tools",
+         "@child/node_modules-tools"),
+    ):
+        lock = {"lockfileVersion": 3, "packages": {"": {}, path: dependency}}
+        assert inventory(json.dumps(lock)) == {(name, "1.2.3")}
+    for path in ("not_node_modules/child", "node_modules//child", "node_modules/@scope",
+                 "node_modules/parent/child", "node_modules/parent/node_modules/"):
+        lock = {"lockfileVersion": 3, "packages": {"": {}, path: dependency}}
+        try:
+            inventory(json.dumps(lock))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Invalid npm installation path accepted: {path}")
+    try:
+        inventory('{"lockfileVersion":3,"packages":{"":{},"":{}}}')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Duplicate lock entry not rejected")
+    count = 0
+    for status, exact, source, diagnostic, finding, error in itertools.product(
+            (0, 1, 2, 124), ("both", "first", "none"), (LOCK, "other"),
+            (False, True), (False, True), (False, True)):
+        entries = [{"package": {"name": n, "version": v, "ecosystem": "npm"}}
+                   for n, v in sorted(KNOWN)]
+        if finding:
+            entries[0]["vulnerabilities"] = [{"id": ADVISORY}]
+        entries = entries[:{"both": 2, "first": 1, "none": 0}[exact]]
+        payload = {"results": [{"source": {"path": source}, "packages": entries}]}
+        if error:
+            payload["errors"] = ["synthetic partial scan"]
+        oracle = {
+            (0, "both", LOCK, False, False, False): NO_MATCH,
+            (1, "both", LOCK, False, True, False): FINDINGS,
+        }
+        case = status, exact, source, diagnostic, finding, error
+        assert classify(KNOWN, status, payload, diagnostic)[0] == oracle.get(case, UNKNOWN), case
+        count += 1
+
+    now = dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)
+    stamp = lambda days: "Last-Modified: " + email.utils.format_datetime(
+        now - dt.timedelta(days=days), usegmt=True)
+    def zip_entry(value):
+        archive_data = BytesIO()
+        with zipfile.ZipFile(archive_data, "w") as zip_file:
+            zip_file.writestr("fixture.json", value)
+        return archive_data.getvalue()
+
+    advisory = {"id": "SYNTHETIC-TEST-01", "modified": "2025-01-01T00:00:00Z",
+                "affected": [{"package": {"ecosystem": "npm", "name": "synthetic-only"},
+                              "versions": ["1.0.0"]}]}
+    data = zip_entry(json.dumps(advisory))
+    assert accepted_database(stamp(0), BytesIO(data), now)
+    for headers in (stamp(8), stamp(-1), stamp(0) + "\n" + stamp(0), "Last-Modified: invalid", ""):
+        assert not accepted_database(headers, BytesIO(data), now)
+    assert not accepted_database(stamp(0), BytesIO(data.replace(b"1.0.0", b"2.0.0")), now)
+    assert not accepted_database(stamp(0), BytesIO(), now)
+    for bad in ("{not valid JSON", "{}", json.dumps({**advisory, "affected": []}),
+                json.dumps({**advisory, "withdrawn": "2025-01-02T00:00:00Z"}),
+                json.dumps({**advisory, "affected": [{
+                    "package": {"ecosystem": "npm", "name": "synthetic-only"},
+                    "ranges": [{"type": "SEMVER", "events": [{"unknown": "1.0.0"}]}],
+                }]})):
+        invalid_archive = zip_entry(bad)
+        with zipfile.ZipFile(BytesIO(invalid_archive)) as verified_crc:
+            assert verified_crc.testzip() is None
+        assert not accepted_database(stamp(0), BytesIO(invalid_archive), now)
+    # Independent table from OSV §§ ranges/events; sorting input is recommended, not required.
+    good_events = (
+        [{"introduced": "0"}, {"fixed": "1.0.0"}],
+        [{"fixed": "1.0.0+build"}, {"introduced": "1.0.0-rc.1"}],
+        [{"introduced": "1.0.0-rc.2"}, {"fixed": "1.0.0-rc.10"}, {"limit": "*"}],
+        [{"introduced": "1.0.0"}, {"last_affected": "1.0.0"}],
+    )
+    bad_events = (
+        [{"fixed": "1.0.0"}, {"introduced": "not-a-version"}],
+        [{"fixed": "1.0.0"}],
+        [{"introduced": "2.0.0"}, {"fixed": "1.0.0"}],
+        [{"introduced": "1.0.0-rc.10"}, {"fixed": "1.0.0-rc.2"}],
+        [{"introduced": "1.0.0-01"}],
+        [{"introduced": "0"}, {"fixed": "0"}],
+        [{"introduced": "0"}, {"fixed": "1.0.0"}, {"last_affected": "1.1.0"}],
+    )
+    def accepted(record):
+        data = zip_entry(json.dumps(record))
+        with zipfile.ZipFile(BytesIO(data)) as check_zip:
+            assert check_zip.testzip() is None
+        return accepted_database(stamp(0), BytesIO(data), now)
+
+    for validity, sequences in ((True, good_events), (False, bad_events)):
+        for events in sequences:
+            entry = {**advisory["affected"][0], "ranges": [{"type": "SEMVER", "events": events}]}
+            assert accepted({**advisory, "affected": [entry]}) is validity, events
+    for kind, endpoint in (("GIT", "a" * 40), ("ECOSYSTEM", "1.0-r1")):
+        entry = {**advisory["affected"][0], "ranges": [{
+            "type": kind, "repo": "https://example.invalid/fixture",
+            "events": [{"introduced": "0"}, {"fixed": endpoint}],
+        }]}
+        assert accepted({**advisory, "affected": [entry]})
+
+    for value, valid in (("Z", True), ("+01:59", True), ("-23:59", True),
+                         ("+01:60", False), ("-01:60", False), ("+24:00", False)):
+        stamp_value = "2025-01-01T00:00:00" + value
+        assert osv_timestamp(stamp_value) is valid
+        for field in ("modified", "published"):
+            assert accepted({**advisory, field: stamp_value}) is valid
+        withdrawn = {**advisory, "id": "SYNTHETIC-TEST-02", "withdrawn": stamp_value}
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("active.json", json.dumps(advisory))
+            bundle.writestr("withdrawn.json", json.dumps(withdrawn))
+        assert accepted_database(stamp(0), archive, now) is valid
+    assert accepted({**advisory, "summary": "A valid typed field"})
+    for known_field, invalid in (("summary", []), ("details", 7), ("aliases", [False]),
+                                 ("database_specific", "not an object")):
+        assert not accepted({**advisory, known_field: invalid}), known_field
+    assert NO_MATCH == "SCANNER RETURNED NO MATCHES (DATABASE DECODING NOT FULLY VERIFIED)"
+    print(f"{count} bounded receipt states, both outcome witnesses, and path/archive/schema controls passed.")
+
+
+def scanner_check():
+    with tempfile.TemporaryDirectory() as folder:
+        locks, db, archive = directories(folder, json.dumps(FIXTURE).encode())
+        record = {
+            "schema_version": "1.7.0", "id": ADVISORY,
+            "modified": "2025-01-01T00:00:00Z", "published": "2025-01-01T00:00:00Z",
+            "summary": "Synthetic coverage fixture only",
+            "affected": [{"package": {"ecosystem": "npm", "name": "@cv-fixture/item"},
+                          "ranges": [{"type": "SEMVER", "events": [
+                              {"introduced": "1.2.0"}, {"fixed": "1.2.4"},
+                          ]}]}],
+        }
+        now = dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)
+        header = "Last-Modified: " + email.utils.format_datetime(now, usegmt=True)
+        for entry, accepted in (({**record, "summary": []}, False), (record, True)):
+            with zipfile.ZipFile(archive, "w") as zip_file:
+                zip_file.writestr(ADVISORY + ".json", json.dumps(entry))
+            assert accepted_database(header, archive, now) is accepted
+        permit_mount_read(locks, db)
+        receipt = scan_receipt(locks, db)
+        assert classify(KNOWN, *receipt) == (FINDINGS, {ADVISORY}), "Actual offline scanner did not prove coverage"
+        assert classify({("@cv-fixture/item", "1.2.3")}, *receipt) == (UNKNOWN, set()), (
+            "Synthetic missing-package negative control was accepted")
+    print("Pinned offline OSV scanner: known advisory and optional package coverage witnessed; wrong coverage rejected.")
+
+
+if __name__ == "__main__":
+    command = sys.argv[1:]
+    if command == ["report"]:
+        raise SystemExit(report())
+    if command == ["check"]:
+        policy_check(Path(LOCK).read_bytes())
+    elif command == ["scanner-check"]:
+        scanner_check()
+    else:
+        raise SystemExit("Usage: report.py {report|check|scanner-check}")

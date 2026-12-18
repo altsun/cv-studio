@@ -1,0 +1,36 @@
+name: OSV dependency report (advisory)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/osv-dependency-report.yml'
+      - 'verification/osv-report/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: osv-dependency-report-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fixture:
+    if: github.repository == 'altsun/cv-studio' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify receipt policy and current npm lock format
+        run: python3 verification/osv-report/report.py check
+      - name: Exercise isolated scanner against synthetic npm lock and database
+        run: python3 verification/osv-report/report.py scanner-check
+  report:
+    if: github.repository == 'altsun/cv-studio' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Report from the committed npm lock
+        run: python3 verification/osv-report/report.py report
