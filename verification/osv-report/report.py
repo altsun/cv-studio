@@ -96,6 +96,50 @@ def classify(expected, status, payload, diagnostics=False):
     return (FINDINGS if advisories else CLEAN), advisories
 
 
+def osv_timestamp(value):
+    return (isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", value)
+            and dt.datetime.fromisoformat(value.replace("Z", "+00:00")).tzinfo is not None)
+
+
+def advisory_record(record):
+    """Validate supported advisory fields, return whether active npm data exists."""
+    if (not isinstance(record, dict) or not isinstance(record.get("id"), str) or
+            not record["id"].strip() or not osv_timestamp(record.get("modified")) or
+            ("withdrawn" in record and not osv_timestamp(record["withdrawn"]))):
+        raise ValueError("Malformed advisory identity")
+    affected = record.get("affected", [])
+    if not isinstance(affected, list):
+        raise ValueError("Malformed affected inventory")
+    active_npm = False
+    for entry in affected:
+        if not isinstance(entry, dict):
+            raise ValueError("Malformed affected package")
+        package = entry.get("package")
+        if package is None:
+            continue  # OSV can describe a repository without a package identity.
+        if (not isinstance(package, dict) or not isinstance(package.get("ecosystem"), str)
+                or not isinstance(package.get("name"), str) or not package["name"].strip()):
+            raise ValueError("Malformed advisory package identity")
+        if package["ecosystem"] != "npm":
+            continue
+        versions, ranges = entry.get("versions", []), entry.get("ranges", [])
+        if (not isinstance(versions, list) or
+                any(not isinstance(version, str) or not version for version in versions) or
+                not isinstance(ranges, list)):
+            raise ValueError("Malformed npm versions or ranges")
+        for span in ranges:
+            if (not isinstance(span, dict) or span.get("type") not in ("SEMVER", "ECOSYSTEM", "GIT")
+                    or not isinstance(span.get("events"), list) or not span["events"]):
+                raise ValueError("Malformed npm range")
+            for point in span["events"]:
+                if (not isinstance(point, dict) or len(point) != 1 or
+                        next(iter(point)) not in ("introduced", "fixed", "last_affected", "limit") or
+                        not isinstance(next(iter(point.values())), str) or not next(iter(point.values()))):
+                    raise ValueError("Malformed npm range event")
+        active_npm |= "withdrawn" not in record and bool(versions or ranges)
+    return active_npm
+
+
 def accepted_database(headers, path, now):
     dates = [row.split(":", 1)[1].strip() for row in headers.splitlines()
              if row.lower().startswith("last-modified:")]
@@ -107,14 +151,27 @@ def accepted_database(headers, path, now):
             return False
         with zipfile.ZipFile(path) as archive:
             members = archive.infolist()
-            return (0 < len(members) <= 250000 and
-                    len({entry.filename for entry in members}) == len(members) and
-                    0 < sum(entry.file_size for entry in members) <= 2 * 1024**3 and
-                    any(not entry.is_dir() and entry.filename.endswith(".json") and entry.file_size
-                        for entry in members) and archive.testzip() is None)
+            if (not 0 < len(members) <= 250000 or
+                    len({entry.filename for entry in members}) != len(members) or
+                    any(entry.file_size > 16 * 1024**2 for entry in members) or
+                    not 0 < sum(entry.file_size for entry in members) <= 2 * 1024**3):
+                return False
+            found, identities = False, set()
+            for entry in members:
+                if entry.is_dir():
+                    continue
+                raw = archive.read(entry)  # Read to EOF: validates CRC even for non-JSON members.
+                if not entry.filename.endswith(".json"):
+                    continue
+                record = json.loads(raw, object_pairs_hook=distinct_object)
+                found |= advisory_record(record)
+                key = record["id"]
+                if key in identities:
+                    return False
+                identities.add(key)
+            return found
     except (TypeError, ValueError, OverflowError, OSError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
         return False
-
 
 def run(args, **options):
     return sp.run(args, check=False, stdin=sp.DEVNULL, **options)
@@ -237,15 +294,31 @@ def policy_check(raw_lock):
     now = dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)
     stamp = lambda days: "Last-Modified: " + email.utils.format_datetime(
         now - dt.timedelta(days=days), usegmt=True)
-    archive_data = BytesIO()
-    with zipfile.ZipFile(archive_data, "w") as zip_file:
-        zip_file.writestr("fixture.json", "{12345}")
-    data = archive_data.getvalue()
+    def zip_entry(value):
+        archive_data = BytesIO()
+        with zipfile.ZipFile(archive_data, "w") as zip_file:
+            zip_file.writestr("fixture.json", value)
+        return archive_data.getvalue()
+
+    advisory = {"id": "SYNTHETIC-TEST-01", "modified": "2025-01-01T00:00:00Z",
+                "affected": [{"package": {"ecosystem": "npm", "name": "synthetic-only"},
+                              "versions": ["1.0.0"]}]}
+    data = zip_entry(json.dumps(advisory))
     assert accepted_database(stamp(0), BytesIO(data), now)
     for headers in (stamp(8), stamp(-1), stamp(0) + "\n" + stamp(0), "Last-Modified: invalid", ""):
         assert not accepted_database(headers, BytesIO(data), now)
-    assert not accepted_database(stamp(0), BytesIO(data.replace(b"{12345}", b"{54321}")), now)
+    assert not accepted_database(stamp(0), BytesIO(data.replace(b"1.0.0", b"2.0.0")), now)
     assert not accepted_database(stamp(0), BytesIO(), now)
+    for bad in ("{not valid JSON", "{}", json.dumps({**advisory, "affected": []}),
+                json.dumps({**advisory, "withdrawn": "2025-01-02T00:00:00Z"}),
+                json.dumps({**advisory, "affected": [{
+                    "package": {"ecosystem": "npm", "name": "synthetic-only"},
+                    "ranges": [{"type": "SEMVER", "events": [{"unknown": "1.0.0"}]}],
+                }]})):
+        invalid_archive = zip_entry(bad)
+        with zipfile.ZipFile(BytesIO(invalid_archive)) as verified_crc:
+            assert verified_crc.testzip() is None
+        assert not accepted_database(stamp(0), BytesIO(invalid_archive), now)
     print(f"{count} bounded receipt states, both outcome witnesses, duplicate/partial and archive controls passed.")
 
 
