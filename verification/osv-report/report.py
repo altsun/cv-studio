@@ -596,11 +596,12 @@ jobs:
     guard = workflow[len(prefix):-len(suffix)]
     # Never execute arbitrary workflow content: admit this one small grammar.
     pattern = r'''          case "\$GITHUB_REPOSITORY:\$GITHUB_REF:\$GITHUB_EVENT_NAME" in
-            [A-Za-z0-9/|:_-]+\) ;;
+            ([A-Za-z0-9/|:_-]+)\) ;;
             \*\) printf '%s\\n' 'NOT SCANNED \(out-of-scope event\)'; exit 2 ;;
           esac
 '''
-    if not re.fullmatch(pattern, guard):
+    guard_shape = re.fullmatch(pattern, guard)
+    if not guard_shape:
         raise AssertionError("unexpected exact-context guard")
 
     owner = "altsun/cv-studio"
@@ -610,6 +611,12 @@ jobs:
              "verification/osv-report/report.py", "verification/osv-report/README.md",
              "PACKAGE-LOCK.JSON", "src/editor.js")
     allowed_exact = {(owner, main, event) for event in ("push", "workflow_dispatch")}
+    # The finite execution witnesses cannot exclude an arm outside the domain.
+    # Check the complete parsed arm list before executing any policy scenario.
+    expected_arms = {":".join(context) for context in allowed_exact}
+    actual_arms = guard_shape.group(1).split("|")
+    if len(actual_arms) != len(expected_arms) or set(actual_arms) != expected_arms:
+        raise AssertionError("case-sensitive report context policy alternatives changed")
     events = ("push", "workflow_dispatch", "pull_request", "pull_request_target", "schedule")
     refs = (main, "refs/heads/MAIN", "refs/heads/topic", "refs/tags/main", "refs/pull/2/merge")
     repos = (owner, "altsun/CV-Studio", "fork/cv-studio")
@@ -666,6 +673,12 @@ def workflow_route_controls(workflow):
         ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
          "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/MAIN:workflow_dispatch) ;;",
          "context policy"),
+        ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
+         "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/main:workflow_run) ;;",
+         "context policy alternatives"),
+        ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
+         "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/main:push) ;;",
+         "context policy alternatives"),
     )
     for before, after, reason in mutations:
         if workflow.count(before) != 1:
