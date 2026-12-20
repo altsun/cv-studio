@@ -5,6 +5,12 @@ on:
     paths:
       - '.github/workflows/osv-dependency-report.yml'
       - 'verification/osv-report/**'
+  push:
+    branches: [main]
+    paths:
+      - 'package-lock.json'
+      - '.github/workflows/osv-dependency-report.yml'
+      - 'verification/osv-report/report.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,12 +31,20 @@ jobs:
       - name: Exercise isolated scanner against synthetic npm lock and database
         run: python3 verification/osv-report/report.py scanner-check
   report:
-    if: github.repository == 'altsun/cv-studio' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository == 'altsun/cv-studio' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Require exact main report context
+        shell: bash
+        run: |
+          case "$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" in
+            altsun/cv-studio:refs/heads/main:push|altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;
+            *) printf '%s\n' 'NOT SCANNED (out-of-scope event)'; exit 2 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
       - name: Report from the committed npm lock
         run: python3 verification/osv-report/report.py report

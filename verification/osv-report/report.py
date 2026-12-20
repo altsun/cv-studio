@@ -541,6 +541,159 @@ def policy_check(raw_lock):
     print(f"{count} bounded receipt states, both outcome witnesses, and path/archive/schema controls passed.")
 
 
+def verify_workflow_routing(workflow):
+    """Constrain the checked-in workflow and execute only its audited guard."""
+    prefix = """name: OSV dependency report (advisory)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/osv-dependency-report.yml'
+      - 'verification/osv-report/**'
+  push:
+    branches: [main]
+    paths:
+      - 'package-lock.json'
+      - '.github/workflows/osv-dependency-report.yml'
+      - 'verification/osv-report/report.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: osv-dependency-report-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fixture:
+    if: github.repository == 'altsun/cv-studio' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify receipt policy and current npm lock format
+        run: python3 verification/osv-report/report.py check
+      - name: Exercise isolated scanner against synthetic npm lock and database
+        run: python3 verification/osv-report/report.py scanner-check
+  report:
+    if: github.repository == 'altsun/cv-studio' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require exact main report context
+        shell: bash
+        run: |
+"""
+    suffix = """      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Report from the committed npm lock
+        run: python3 verification/osv-report/report.py report
+"""
+    if not workflow.startswith(prefix) or not workflow.endswith(suffix):
+        raise AssertionError("workflow trigger, job guard, checkout, or privilege drift")
+    guard = workflow[len(prefix):-len(suffix)]
+    # Never execute arbitrary workflow content: admit this one small grammar.
+    pattern = r'''          case "\$GITHUB_REPOSITORY:\$GITHUB_REF:\$GITHUB_EVENT_NAME" in
+            ([A-Za-z0-9/|:_-]+)\) ;;
+            \*\) printf '%s\\n' 'NOT SCANNED \(out-of-scope event\)'; exit 2 ;;
+          esac
+'''
+    guard_shape = re.fullmatch(pattern, guard)
+    if not guard_shape:
+        raise AssertionError("unexpected exact-context guard")
+
+    owner = "altsun/cv-studio"
+    main = "refs/heads/main"
+    # Independent permitted routes, expressed as positive semantic witnesses.
+    paths = ("package-lock.json", ".github/workflows/osv-dependency-report.yml",
+             "verification/osv-report/report.py", "verification/osv-report/README.md",
+             "PACKAGE-LOCK.JSON", "src/editor.js")
+    allowed_exact = {(owner, main, event) for event in ("push", "workflow_dispatch")}
+    # The finite execution witnesses cannot exclude an arm outside the domain.
+    # Check the complete parsed arm list before executing any policy scenario.
+    expected_arms = {":".join(context) for context in allowed_exact}
+    actual_arms = guard_shape.group(1).split("|")
+    if len(actual_arms) != len(expected_arms) or set(actual_arms) != expected_arms:
+        raise AssertionError("case-sensitive report context policy alternatives changed")
+    events = ("push", "workflow_dispatch", "pull_request", "pull_request_target", "schedule")
+    refs = (main, "refs/heads/MAIN", "refs/heads/topic", "refs/tags/main", "refs/pull/2/merge")
+    repos = (owner, "altsun/CV-Studio", "fork/cv-studio")
+    allowed_report_paths = set(re.findall(r"^      - '([^']+)'$", prefix.split("  push:\n", 1)[1],
+                                         re.MULTILINE))
+    cases = reports = fixtures = 0
+    for repo, ref, event in itertools.product(repos, refs, events):
+        intent = (repo, ref, event) in allowed_exact
+        proof = sp.run(["bash", "--noprofile", "--norc", "-c", guard],
+                       env={"GITHUB_REPOSITORY": repo, "GITHUB_REF": ref, "GITHUB_EVENT_NAME": event},
+                       text=True, capture_output=True, check=False, timeout=3)
+        expected_guard = (0, "", "") if intent else (2, "NOT SCANNED (out-of-scope event)\n", "")
+        if (proof.returncode, proof.stdout, proof.stderr) != expected_guard:
+            raise AssertionError("case-sensitive report context policy changed")
+        for bits, same_repo, base in itertools.product(range(1 << len(paths)), (True, False),
+                                                       ("main", "feature")):
+            changed = {path for index, path in enumerate(paths) if bits & (1 << index)}
+            report_trigger = event == "workflow_dispatch" or (
+                event == "push" and ref == main and bool(changed & allowed_report_paths)
+            )
+            # GitHub expression string comparisons are case-insensitive; the
+            # separately executed Bash guard must enforce the exact identity.
+            report = report_trigger and repo.lower() == owner and ref.lower() == main and proof.returncode == 0
+            fixture_trigger = (
+                event == "pull_request" and base == "main" and
+                any(path == ".github/workflows/osv-dependency-report.yml" or
+                    path.startswith("verification/osv-report/") for path in changed)
+            )
+            fixture = fixture_trigger and repo.lower() == owner and same_repo
+            expected_report = intent and (event == "workflow_dispatch" or bool(bits & 0b111))
+            expected_fixture = (
+                repo != "fork/cv-studio" and event == "pull_request" and base == "main" and same_repo
+                and bool(bits & 0b001110)
+            )
+            if (report, fixture) != (expected_report, expected_fixture) or report and fixture:
+                raise AssertionError((repo, ref, event, bits, same_repo, base))
+            cases += 1
+            reports += int(report)
+            fixtures += int(fixture)
+    if (cases, reports, fixtures) != (19200, 480, 560):
+        raise AssertionError(("missing supported-route witnesses", cases, reports, fixtures))
+    return cases, reports, fixtures
+
+
+def workflow_route_controls(workflow):
+    counts = verify_workflow_routing(workflow)
+    mutations = (
+        ("  push:\n    branches: [main]", "  push:\n    branches: [main, feature]", "trigger"),
+        ("      - 'package-lock.json'\n", "      - 'src/editor.js'\n", "trigger"),
+        ("  contents: read", "  contents: write", "privilege"),
+        ("github.event.pull_request.head.repo.full_name == github.repository", "true", "job guard"),
+        ("          ref: ${{ github.sha }}", "          ref: main", "checkout"),
+        ("            altsun/cv-studio:refs/heads/main:push|", "            ", "context policy"),
+        ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
+         "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/MAIN:workflow_dispatch) ;;",
+         "context policy"),
+        ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
+         "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/main:workflow_run) ;;",
+         "context policy alternatives"),
+        ("altsun/cv-studio:refs/heads/main:workflow_dispatch) ;;",
+         "altsun/cv-studio:refs/heads/main:workflow_dispatch|altsun/cv-studio:refs/heads/main:push) ;;",
+         "context policy alternatives"),
+    )
+    for before, after, reason in mutations:
+        if workflow.count(before) != 1:
+            raise AssertionError("mutation anchor drift")
+        try:
+            verify_workflow_routing(workflow.replace(before, after, 1))
+        except AssertionError as exc:
+            if reason not in str(exc):
+                raise
+        else:
+            raise AssertionError(f"routing mutation escaped: {before}")
+    print(f"{counts[0]} bounded route states, {counts[1]} report and {counts[2]} fixture witnesses, "
+          f"{len(mutations)} rejected routing controls")
+
+
 def scanner_check():
     with tempfile.TemporaryDirectory() as folder:
         locks, db, archive = directories(folder, json.dumps(FIXTURE).encode())
@@ -572,6 +725,8 @@ if __name__ == "__main__":
     if command == ["report"]:
         raise SystemExit(report())
     if command == ["check"]:
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/osv-dependency-report.yml"
+        workflow_route_controls(workflow.read_text(encoding="utf-8"))
         policy_check(Path(LOCK).read_bytes())
     elif command == ["scanner-check"]:
         scanner_check()
