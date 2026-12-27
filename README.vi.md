@@ -61,6 +61,13 @@ Bạn có thể mở issue để báo lỗi hoặc gửi pull request. Khi báo 
 
 Xem [hướng dẫn đóng góp](CONTRIBUTING.md) (tiếng Anh) về thiết lập, dữ liệu giả và kiểm chứng.
 
+## Người đóng góp
+
+Cảm ơn các thành viên cộng đồng có pull request đã được hợp nhất:
+
+- [@Song-d-s](https://github.com/Song-d-s) — mẫu báo lỗi nhập/xuất CV bảo vệ quyền riêng tư ([#28](https://github.com/altsun/cv-studio/pull/28)).
+- [@THEclaudi1](https://github.com/THEclaudi1) — kiểm thử metadata canonical và alternate song ngữ ([#34](https://github.com/altsun/cv-studio/pull/34)).
+
 ## Giấy phép
 
 Mã nguồn của dự án được phát hành theo [giấy phép MIT](LICENSE).

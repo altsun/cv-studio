@@ -47,6 +47,13 @@ Open an issue to report a bug or submit a pull request. If you attach a résumé
 
 Read the [contributor guide](CONTRIBUTING.md) for local setup, privacy-safe examples, and verification.
 
+## Contributors
+
+Thanks to the community contributors whose pull requests have been merged:
+
+- [@Song-d-s](https://github.com/Song-d-s) — privacy-safe bug report template for résumé import/export ([#28](https://github.com/altsun/cv-studio/pull/28)).
+- [@THEclaudi1](https://github.com/THEclaudi1) — bilingual canonical and alternate metadata tests ([#34](https://github.com/altsun/cv-studio/pull/34)).
+
 ## License
 
 [MIT](LICENSE)
