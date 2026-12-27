@@ -45,6 +45,8 @@ To split an oversized recovery backup offline without losing drafts, versions, o
 
 Open an issue to report a bug or submit a pull request. If you attach a résumé to an import or export bug report, use fictional data.
 
+Read the [contributor guide](CONTRIBUTING.md) for local setup, privacy-safe examples, and verification.
+
 ## License
 
 [MIT](LICENSE)

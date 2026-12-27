@@ -59,6 +59,8 @@ JSON v1 giữ bullet con nếu nội dung mục chưa đổi. Nếu sửa nội 
 
 Bạn có thể mở issue để báo lỗi hoặc gửi pull request. Khi báo lỗi liên quan đến nhập hoặc xuất CV, hãy dùng dữ liệu giả trong tệp đính kèm.
 
+Xem [hướng dẫn đóng góp](CONTRIBUTING.md) (tiếng Anh) về thiết lập, dữ liệu giả và kiểm chứng.
+
 ## Giấy phép
 
 Mã nguồn của dự án được phát hành theo [giấy phép MIT](LICENSE).
