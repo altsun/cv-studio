@@ -3,6 +3,57 @@ import { expect, test } from '@playwright/test';
 test.describe('desktop workspace', () => {
   test.use({ viewport: { width: 1366, height: 900 }, hasTouch: false, isMobile: false });
 
+  test('keeps separator ARIA values in pixels across keyboard changes and resize', async ({ page }) => {
+    await page.goto('/?lang=en&mau=cong-nghe');
+
+    const workspace = page.locator('#workspace');
+    const splitter = page.getByRole('separator', { name: 'Resize panels' });
+    const readState = async () => {
+      const layout = await workspace.evaluate(element => ({
+        width: element.getBoundingClientRect().width,
+        editorWidth: parseFloat(getComputedStyle(element).getPropertyValue('--editor-width')),
+      }));
+      return {
+        ...layout,
+        min: Number(await splitter.getAttribute('aria-valuemin')),
+        max: Number(await splitter.getAttribute('aria-valuemax')),
+        now: Number(await splitter.getAttribute('aria-valuenow')),
+      };
+    };
+    const verifyPixelRange = async () => {
+      const state = await readState();
+      expect(state.min).toBe(520);
+      expect(state.max).toBe(Math.max(520, Math.min(760, state.width - 531)));
+      expect(state.now).toBe(Math.round(state.editorWidth));
+      expect(state.now).not.toBe(Math.round(state.editorWidth / state.width * 100));
+      expect(state.now).toBeGreaterThanOrEqual(state.min);
+      expect(state.now).toBeLessThanOrEqual(state.max);
+      return state;
+    };
+
+    await verifyPixelRange();
+    await splitter.focus();
+    await page.keyboard.press('Home');
+    expect((await readState()).now).toBe(520);
+    await page.keyboard.press('End');
+    const max = (await readState()).max;
+    expect((await readState()).now).toBe(max);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    expect((await readState()).now).toBe(544);
+    const savedWidth = (await readState()).editorWidth;
+
+    await page.reload();
+    expect((await verifyPixelRange()).editorWidth).toBe(savedWidth);
+
+    await page.setViewportSize({ width: 1120, height: 900 });
+    await expect.poll(async () => {
+      const state = await readState();
+      return state.max === Math.max(520, Math.min(760, state.width - 531));
+    }).toBe(true);
+    await verifyPixelRange();
+  });
+
   test('remembers the split and switches to focused editing', async ({ page }) => {
     await page.goto('/?lang=en&mau=cong-nghe');
     await expect(page.getByLabel('Full name')).toHaveValue('Nguyễn Minh Anh');
