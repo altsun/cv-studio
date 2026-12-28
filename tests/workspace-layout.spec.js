@@ -23,7 +23,7 @@ test.describe('desktop workspace', () => {
     const verifyPixelRange = async () => {
       const state = await readState();
       expect(state.min).toBe(520);
-      expect(state.max).toBe(Math.max(520, Math.min(760, state.width - 531)));
+      expect(state.max).toBe(Math.floor(Math.max(520, Math.min(760, state.width - 531))));
       expect(state.now).toBe(Math.round(state.editorWidth));
       expect(state.now).not.toBe(Math.round(state.editorWidth / state.width * 100));
       expect(state.now).toBeGreaterThanOrEqual(state.min);
@@ -49,9 +49,11 @@ test.describe('desktop workspace', () => {
     await page.setViewportSize({ width: 1120, height: 900 });
     await expect.poll(async () => {
       const state = await readState();
-      return state.max === Math.max(520, Math.min(760, state.width - 531));
+      return state.max === Math.floor(Math.max(520, Math.min(760, state.width - 531)));
     }).toBe(true);
-    await verifyPixelRange();
+    const dynamicBound = await verifyPixelRange();
+    expect(dynamicBound.max).toBeLessThan(760);
+    expect(dynamicBound.max).toBe(Math.floor(dynamicBound.width - 531));
   });
 
   test('remembers the split and switches to focused editing', async ({ page }) => {
@@ -69,6 +71,7 @@ test.describe('desktop workspace', () => {
     await page.mouse.up();
     const after = await workspace.evaluate(element => element.firstElementChild.getBoundingClientRect().width);
     expect(after).toBeLessThan(before - 30);
+    await expect(splitter).toHaveAttribute('aria-valuenow', String(Math.round(after)));
 
     await page.reload();
     const restored = await workspace.evaluate(element => element.firstElementChild.getBoundingClientRect().width);

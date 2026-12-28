@@ -926,7 +926,7 @@ try {
 
 function splitBounds() {
   const width = workspace.getBoundingClientRect().width;
-  return { width, min: 520, max: Math.max(520, Math.min(760, width - 531)) };
+  return { width, min: 520, max: Math.floor(Math.max(520, Math.min(760, width - 531))) };
 }
 
 function applySplit(width) {
