@@ -37,6 +37,17 @@ for (const mobile of [false, true]) {
         await expect(editor.getByRole('textbox', { name: expected.summary, exact: true })).toHaveValue(
           'Software engineer focused on API development and test automation.'
         );
+        const contact = lang === 'en' ? 'Contact 28 characters · 1 lines' : 'Liên hệ 28 ký tự · 1 dòng';
+        await expect(editor.getByRole('textbox', { name: contact, exact: true })).toHaveValue('Hanoi • minh.anh@example.com');
+        const experience = page.locator('#editor-section-0').getByRole('textbox', { includeHidden: true });
+        expect(await experience.evaluateAll(fields => fields.map(field => field.value))).toEqual([
+          'Experience',
+          'Software Engineer',
+          '2022 – 2025',
+          'Platform Team',
+          'Hanoi',
+          '- Designed APIs for data ingestion.\n- Added automated tests for core business workflows.',
+        ]);
       }
     });
   });
