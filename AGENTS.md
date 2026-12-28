@@ -10,7 +10,7 @@ Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/6f0c
 
 Read and follow [the shared verification and independent reviewer rule](.agents/rules/shared/verification.md) when working on changes and reviewing pull requests.
 
-Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/28ce57b54b022b04572abd018be936395418f13a/catalog/rules/core/verification.md).
+Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/3ed815ae3d55aa405935b203e47987bc19ad6eda/catalog/rules/core/verification.md).
 
 ## Shared agent-created pull request attribution
 
