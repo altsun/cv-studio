@@ -34,15 +34,16 @@ for (const { language, path } of [
       const menu = page.locator('.static-mobile-menu');
       const summary = menu.locator('summary');
 
+      await expect(menu).toHaveJSProperty('open', false);
       await summary.focus();
       await summary.press(key);
-      await expect(menu).toHaveAttribute('open', '');
+      await expect(menu).toHaveJSProperty('open', true);
 
       await summary.press(key);
-      await expect(menu).not.toHaveAttribute('open', '');
+      await expect(menu).toHaveJSProperty('open', false);
 
       await summary.press(key);
-      await expect(menu).toHaveAttribute('open', '');
+      await expect(menu).toHaveJSProperty('open', true);
       await page.keyboard.press('Tab');
       const studioLink = menu.getByRole('link', { name: 'Studio', exact: true });
       await expect(studioLink).toBeVisible();
@@ -53,9 +54,11 @@ for (const { language, path } of [
       await expect(studioLink).toBeFocused();
       await studioLink.press('Enter');
 
-      await expect(page).toHaveURL(new RegExp(`[?&]lang=${language}(?:&|$)`));
+      const destination = new URL(page.url());
+      expect(destination.pathname).toBe('/');
+      expect(destination.searchParams.get('lang')).toBe(language);
       const otherLanguage = language === 'vi' ? 'en' : 'vi';
-      await expect(page).not.toHaveURL(new RegExp(`[?&]lang=${otherLanguage}(?:&|$)`));
+      expect(destination.searchParams.get('lang')).not.toBe(otherLanguage);
     });
   }
 }
