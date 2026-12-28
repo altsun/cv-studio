@@ -1,0 +1,19 @@
+name: ScanCode license inventory (advisory)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: >-
+      github.repository == 'altsun/cv-studio' &&
+      github.repository_owner == 'altsun' &&
+      github.event.repository.full_name == 'altsun/cv-studio' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.default_branch == 'main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.repository.fork) == 'false'
+    uses: altsun/agent-ops/.github/workflows/scancode-license-receipt.yml@1704716d9a285b4b6e9c8182a584486400942348
