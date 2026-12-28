@@ -16,4 +16,4 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.repository.fork) == 'false'
-    uses: altsun/agent-ops/.github/workflows/scancode-license-receipt.yml@1704716d9a285b4b6e9c8182a584486400942348
+    uses: altsun/agent-ops/.github/workflows/scancode-license-receipt.yml@75d9264d0b63f81ba454ffa07cc8257028d37cb2
