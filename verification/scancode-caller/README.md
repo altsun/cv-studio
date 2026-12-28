@@ -1,0 +1,43 @@
+# Advisory ScanCode caller: scoped offline integration
+
+Consumer: altsun/cv-studio, exact reviewed base `dc79e5f7600b94d20b9aa5d20b6f266d53b023c2`.
+Central reusable workflow: `altsun/agent-ops/.github/workflows/scancode-license-receipt.yml@1f0bf2fbaf1afc81efdcac07a7946a653db6eee8`.
+Root must independently verify that exact merged central SHA, signature, workflow identity, existing main CI and owner authority before publication; this generator cannot establish them.
+
+L2 local caller identity and admission model. The exact caller exposes only default-main push and workflow_dispatch (no inputs), a fixed owned/public/nonfork repository identity, default branch and exact ref; permissions contents:read, no caller steps, secrets or options. The central workflow must independently enforce the same boundary. No raw scanner output or artifacts are authorized by this caller. Existing CD scope remains separately governed.
+
+Exactly three added paths: the workflow, check.py and this evidence. In-repo check uses independently specified literal caller bytes, exact pre-existing base, added path set, literal finite expected tuples and typed Boolean guard projection. It compares 13,122 worlds, two admitted events, FP/FN=0 expected, ten modeled guard mutants and 13 source-byte/path negative controls. This is not a proof of GitHub expression semantics, hosted execution, actual content/license results, scanner correctness, vulnerability or legal compliance. No UI change.
+
+Replay after staging (and again at signed HEAD):
+- `python -I -B verification/scancode-caller/check.py --staged`
+- `python -I -B -O verification/scancode-caller/check.py --staged` (expected exit 1)
+- `python -I -B verification/scancode-caller/check.py HEAD`
+
+**Actual consumer receipt pending**: append observed commands, exact exit statuses, result and limitations before creating a real PR. Do not describe synthetic template tests as actual CI/scan.
+
+## Actual staged native receipt
+
+- Read-only GitHub metadata: exact active owned public nonfork default main, shared verification/attribution pins verified. Open contributor PRs #32/#39 disjoint UI/test paths. Existing CV Studio PR Tests applies and existing Vercel auto-CD main is owner-approved; no OSV path overlap, no new deployment invocation.
+- Merged central #172 Verified at the pin above, exact workflow Git blob e6cd1f115231d3292b05fc287b1599a88ee58617. First actual ForkLens main 972a0c724b914a68f8be414d3e8c3cf096ddd318 hosted run 52326120293 job 161832968112 succeeded publishing REVIEW_REQUIRED (80 verified files, 77 unknown file licenses, all authority flags false; no raw artifacts). Not security/legal clearance. Other consumers require individually validated hosted receipt.
+- Prior authorized exact same-base preview 68 files exit 0; no new runner preview or scan. Static Git tree metadata establishes 68 base files/590787 bytes, exactly three additional ordinary 100644 paths and resulting count 71 within tracked count/byte bounds. Future actual hosted source preview remains mandatory and may HOLD.
+- Native Windows CPython3.12.0 normal exit 0, optimized expected exit 1 explicit guard (no traceback); Node v24.22.1 section-outline check exit 0: 42,091 width states, four controls; JSON-transfer check exit 0: 202 export states, 17,170 import transitions, 2,772 serialized two-tab traces, 894 backup recovery states, 54 recovery import observations and additional guards/negative controls. No npm install, no Playwright/e2e, no real CV data; hosted full Tests NOT RUN locally. Staged diff check exit 0. No actual scan, provider call, workflow dispatch, publishing or UI changes.
+
+```json
+{"admitted": 2, "base": "dc79e5f7600b94d20b9aa5d20b6f266d53b023c2", "central_file": "scancode-license-receipt.yml", "central_pin": "1f0bf2fbaf1afc81efdcac07a7946a653db6eee8", "changed_paths": [".github/workflows/scancode-license-inventory.yml", "verification/scancode-caller/README.md", "verification/scancode-caller/check.py"], "fn": 0, "fp": 0, "modeled_mutation_detections": {"default": 4, "event": 4, "fork": 4, "loose-fork": 2, "loose-private": 2, "owner": 4, "payload": 4, "private": 4, "ref": 4, "repo": 4}, "negative": 13, "negative_controls": ["arbitrary-input", "extra-trigger", "missing-fork-guard", "missing-public-guard", "mutable-pin", "raw-artifact-step", "secret-inheritance", "write-permission", "wrong-branch", "wrong-pin", "wrong-repository", "missing-path", "extra-path"], "positive": 1, "repo": "cv-studio", "scope": "exact local caller bytes and finite model; no workflow execution", "status": "PASS", "workflow_sha256": "53866f002f7056b785ce7d5fcb751472e909b0bf9fcce6500aa21f5997344042", "worlds": 13122}
+```
+
+## Updated immutable caller draft after actual Retry acceptance (L2 identity)
+
+Previous frozen local preparation above remains exact bytes and was never published at the earlier central pin. Its base remains identical at current public active owned nonfork default main. Read-only recheck found open contributor PRs #32/#39 change disjoint UI/test paths only. Shared rule pins remain current.
+
+Canonical Agent Ops #173 merged Verified runner 4815ee9aa1ed0d7c1b6cecdd100fc98b9023c751; #174 merged Verified reusable workflow 1704716d9a285b4b6e9c8182a584486400942348, tree ba8cf84cdb5ca06d5eadba9dc4ec7ffa0fc2a9c0, blob 6090fcb40a74a0d9c46316f865abddbae1904f63, exact main CI 52336731637 success. The correction supports the observed omitted empty CycloneDX component representation only for independently validated zero reported packages; all zero-discovery results REVIEW_REQUIRED; no inferred completeness.
+
+Actual Retry Policy Core main 78c06113f8a132ee770fd227a3617c6bfdd3c069, main Verify 52338137413 success, hosted ScanCode [52338138076](https://github.com/altsun/retry-policy-core/actions/runs/52338138076) job 161874185734 success publishing REVIEW_REQUIRED: 17/17 verified tracked blobs/81778 bytes independently matched Git tree, 0 discovered packages/components, 16 unknown file license expressions, exact containerd image identity and all eight authority flags false, zero artifacts. This is not legal/security or dependency-completeness clearance.
+
+Only immutable central SHA in the prior local draft caller changes. Existing event/owner/public/nonfork/default-main, contents:read, no PR/fork run, inputs, secrets, raw artifact or extra steps unchanged. Exact previous draft caller blob and README byte-prefix bound in the new checker; 4 draft continuity negatives; existing 13 byte/path controls, 13122 finite worlds/2 admits/FPFN0/10 modeled guard mutants preserved and 28 typed false alias negatives across allowed event types. Prior same-base preview was already recorded; no new runner preview or actual scan. Ordinary PR Tests and owner-approved existing Vercel auto-CD main; OSV filters exclude caller paths. No manual deploy. This candidate will only publish after independent review and sequential preceding hosted acceptance. No explicit dispatch, deploy, real data or scanner invocation.
+
+Native updated staged result CPython3.12.0 normal exit0 and optimized expected exit1 with explicit guard, Node v24.22.1 section-outline 42,091 width states/four controls, JSON transfer 202 export/17,170 import/2,772 two-tab/894 recovery/54 import observations and controls PASS. No real CV, dependency install, full CI or browser/e2e run. Diff check exit0. Actual receipt:
+
+```json
+{"admitted": 2, "base": "dc79e5f7600b94d20b9aa5d20b6f266d53b023c2", "central_file": "scancode-license-receipt.yml", "central_pin": "1704716d9a285b4b6e9c8182a584486400942348", "central_workflow_blob": "6090fcb40a74a0d9c46316f865abddbae1904f63", "changed_paths": [".github/workflows/scancode-license-inventory.yml", "verification/scancode-caller/README.md", "verification/scancode-caller/check.py"], "fn": 0, "fp": 0, "modeled_mutation_detections": {"default": 4, "event": 4, "fork": 4, "loose-fork": 2, "loose-private": 2, "owner": 4, "payload": 4, "private": 4, "ref": 4, "repo": 4}, "negative": 13, "negative_controls": ["arbitrary-input", "extra-trigger", "missing-fork-guard", "missing-public-guard", "mutable-pin", "raw-artifact-step", "secret-inheritance", "write-permission", "wrong-branch", "wrong-pin", "wrong-repository", "missing-path", "extra-path"], "positive": 1, "previous_draft_negative_controls": 4, "previous_draft_pin": "1f0bf2fbaf1afc81efdcac07a7946a653db6eee8", "previous_draft_receipt_preserved": true, "repo": "cv-studio", "scope": "exact local caller bytes and finite model; no workflow execution", "status": "PASS", "typed_false_negative_controls": 28, "workflow_sha256": "dba5cf6c19f75a8f6d6b53230d8c28ca85ed8e3a04bff2925399f2fba3b4dc8b", "worlds": 13122}
+```
