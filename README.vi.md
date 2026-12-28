@@ -63,6 +63,8 @@ Xem [hướng dẫn đóng góp](CONTRIBUTING.md) (tiếng Anh) về thiết l�
 
 ## Người đóng góp
 
+[![Ảnh đại diện người đóng góp](https://contrib.rocks/image?repo=altsun/cv-studio)](https://github.com/altsun/cv-studio/graphs/contributors)
+
 Cảm ơn các thành viên cộng đồng có pull request đã được hợp nhất:
 
 - [@Song-d-s](https://github.com/Song-d-s) — mẫu báo lỗi nhập/xuất CV bảo vệ quyền riêng tư ([#28](https://github.com/altsun/cv-studio/pull/28)).

@@ -49,6 +49,8 @@ Read the [contributor guide](CONTRIBUTING.md) for local setup, privacy-safe exam
 
 ## Contributors
 
+[![Repository contributors](https://contrib.rocks/image?repo=altsun/cv-studio)](https://github.com/altsun/cv-studio/graphs/contributors)
+
 Thanks to the community contributors whose pull requests have been merged:
 
 - [@Song-d-s](https://github.com/Song-d-s) — privacy-safe bug report template for résumé import/export ([#28](https://github.com/altsun/cv-studio/pull/28)).
