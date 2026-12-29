@@ -55,6 +55,7 @@ Thanks to the community contributors whose pull requests have been merged:
 
 - [@Song-d-s](https://github.com/Song-d-s) — privacy-safe bug report template for résumé import/export ([#28](https://github.com/altsun/cv-studio/pull/28)).
 - [@THEclaudi1](https://github.com/THEclaudi1) — bilingual canonical and alternate metadata tests ([#34](https://github.com/altsun/cv-studio/pull/34)).
+- [@hdphuc201](https://github.com/hdphuc201) - editor language synchronization tests ([#42](https://github.com/altsun/cv-studio/pull/42)) and localized example Studio destination tests ([#43](https://github.com/altsun/cv-studio/pull/43)).
 
 ## License
 
