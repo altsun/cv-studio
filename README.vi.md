@@ -69,6 +69,7 @@ Cảm ơn các thành viên cộng đồng có pull request đã được hợp 
 
 - [@Song-d-s](https://github.com/Song-d-s) — mẫu báo lỗi nhập/xuất CV bảo vệ quyền riêng tư ([#28](https://github.com/altsun/cv-studio/pull/28)).
 - [@THEclaudi1](https://github.com/THEclaudi1) — kiểm thử metadata canonical và alternate song ngữ ([#34](https://github.com/altsun/cv-studio/pull/34)).
+- [@hdphuc201](https://github.com/hdphuc201) - kiểm thử đồng bộ ngôn ngữ trình chỉnh sửa ([#42](https://github.com/altsun/cv-studio/pull/42)) và đích đến Studio từ các trang ví dụ bản địa hóa ([#43](https://github.com/altsun/cv-studio/pull/43)).
 
 ## Giấy phép
 
