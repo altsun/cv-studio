@@ -24,6 +24,45 @@ test('example pages switch language and expose a compact mobile menu', async ({ 
   await expect(page.getByRole('heading', { name: 'Resume Examples by Industry', exact: true })).toBeVisible();
 });
 
+for (const { language, path } of [
+  { language: 'vi', path: '/mau-cv/' },
+  { language: 'en', path: '/en/mau-cv/' },
+]) {
+  for (const key of ['Enter', 'Space']) {
+    test(`${language} mobile menu supports ${key} keyboard activation`, async ({ page }) => {
+      await page.goto(path);
+      const menu = page.locator('.static-mobile-menu');
+      const summary = menu.locator('summary');
+
+      await expect(menu).toHaveJSProperty('open', false);
+      await summary.focus();
+      await summary.press(key);
+      await expect(menu).toHaveJSProperty('open', true);
+
+      await summary.press(key);
+      await expect(menu).toHaveJSProperty('open', false);
+
+      await summary.press(key);
+      await expect(menu).toHaveJSProperty('open', true);
+      await page.keyboard.press('Tab');
+      const studioLink = menu.getByRole('link', { name: 'Studio', exact: true });
+      await expect(studioLink).toBeVisible();
+      await expect(studioLink).toHaveJSProperty('tabIndex', 0);
+      // WebKit's mobile emulation does not tab through links unless the host
+      // enables full keyboard access, so explicitly focus this native link.
+      if (test.info().project.name === 'mobile-webkit') await studioLink.focus();
+      await expect(studioLink).toBeFocused();
+      await studioLink.press('Enter');
+
+      const destination = new URL(page.url());
+      expect(destination.pathname).toBe('/');
+      expect(destination.searchParams.get('lang')).toBe(language);
+      const otherLanguage = language === 'vi' ? 'en' : 'vi';
+      expect(destination.searchParams.get('lang')).not.toBe(otherLanguage);
+    });
+  }
+}
+
 test('example navigation never links to an undefined route', async ({ page }) => {
   await page.goto('/en/mau-cv/cong-nghe/');
   await expect(page.locator('a[href="undefined"]')).toHaveCount(0);
