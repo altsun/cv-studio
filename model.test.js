@@ -42,6 +42,19 @@ test('custom versions stay independent of drafts and copies', () => {
   assert.equal(isBackup({ format: 'cv-studio-v1', documents: [{}] }), false);
 });
 
+test('suggestVersion skips case-insensitive collisions and keeps digits exact', () => {
+  assert.equal(suggestVersion([]), '');
+  assert.equal(suggestVersion([{ label: 'draft' }]), '');
+
+  const latest = [{ label: 'v009' }, { label: 'V010' }, { label: 'v011' }];
+  const unchanged = JSON.stringify(latest);
+  assert.equal(suggestVersion(latest), 'v012');
+  assert.equal(JSON.stringify(latest), unchanged);
+
+  assert.equal(suggestVersion([{ label: 'v099' }]), 'v100');
+  assert.equal(suggestVersion([{ label: 'build9007199254740992' }]), 'build9007199254740993');
+});
+
 test('matches the latest saved CV by content', () => {
   const doc = createDocument('CV');
   assert.equal(matchesLatestVersion(doc), false);
