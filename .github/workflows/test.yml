@@ -15,5 +15,7 @@ jobs:
       - run: npm test
       - run: node verification/section-outline/check-move-layout.mjs
       - run: node verification/json-transfer/check.mjs
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Install Playwright browsers and OS dependencies
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
