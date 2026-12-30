@@ -71,6 +71,10 @@ Cảm ơn các thành viên cộng đồng có pull request đã được hợp 
 - [@THEclaudi1](https://github.com/THEclaudi1) — kiểm thử metadata canonical và alternate song ngữ ([#34](https://github.com/altsun/cv-studio/pull/34)).
 - [@hdphuc201](https://github.com/hdphuc201) - kiểm thử đồng bộ ngôn ngữ trình chỉnh sửa ([#42](https://github.com/altsun/cv-studio/pull/42)) và đích đến Studio từ các trang ví dụ bản địa hóa ([#43](https://github.com/altsun/cv-studio/pull/43)).
 
+<!-- agent-ops:contributors:acknowledged-ids=83865270,110221789,362055748 -->
+<!-- agent-ops:contributors:start -->
+<!-- agent-ops:contributors:end -->
+
 ## Giấy phép
 
 Mã nguồn của dự án được phát hành theo [giấy phép MIT](LICENSE).

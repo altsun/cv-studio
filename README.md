@@ -57,6 +57,10 @@ Thanks to the community contributors whose pull requests have been merged:
 - [@THEclaudi1](https://github.com/THEclaudi1) — bilingual canonical and alternate metadata tests ([#34](https://github.com/altsun/cv-studio/pull/34)).
 - [@hdphuc201](https://github.com/hdphuc201) - editor language synchronization tests ([#42](https://github.com/altsun/cv-studio/pull/42)) and localized example Studio destination tests ([#43](https://github.com/altsun/cv-studio/pull/43)).
 
+<!-- agent-ops:contributors:acknowledged-ids=83865270,110221789,362055748 -->
+<!-- agent-ops:contributors:start -->
+<!-- agent-ops:contributors:end -->
+
 ## License
 
 [MIT](LICENSE)
