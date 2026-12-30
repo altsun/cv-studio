@@ -73,6 +73,8 @@ Cảm ơn các thành viên cộng đồng có pull request đã được hợp 
 
 <!-- agent-ops:contributors:acknowledged-ids=83865270,110221789,362055748 -->
 <!-- agent-ops:contributors:start -->
+- [@atomic-10](https://github.com/atomic-10) ([#50](https://github.com/altsun/cv-studio/pull/50)) <!-- contributor-id:364823156 -->
+- [@Yheo-Nr1](https://github.com/Yheo-Nr1) ([#32](https://github.com/altsun/cv-studio/pull/32)) <!-- contributor-id:193415854 -->
 <!-- agent-ops:contributors:end -->
 
 ## Giấy phép
