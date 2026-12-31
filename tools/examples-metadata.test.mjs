@@ -38,9 +38,32 @@ function attributes(tag) {
   return result;
 }
 
+function withoutComments(html) {
+  let source = '';
+  let cursor = 0;
+  while (cursor < html.length) {
+    const start = html.indexOf('<!--', cursor);
+    if (start === -1) {
+      source += html.slice(cursor);
+      break;
+    }
+    const end = html.indexOf('-->', start + 4);
+    if (end === -1) {
+      // An unterminated comment consumes the rest of the document.
+      source += html.slice(cursor, start);
+      break;
+    }
+    // Keep a separator instead of deleting the comment so adjacent text cannot
+    // merge into a new tag or comment start.
+    source += html.slice(cursor, start) + ' ';
+    cursor = end + 3;
+  }
+  return source;
+}
+
 function metadata(html, route) {
   // Ignore literal HTML comments: commented-out tags do not count.
-  const source = html.replace(/<!--[\s\S]*?-->/gu, '');
+  const source = withoutComments(html);
   const htmlTags = [...source.matchAll(/<html\b(?:[^>"']|"[^"]*"|'[^']*')*>/giu)];
   assert.equal(htmlTags.length, 1, route.path + ' one html tag');
   assert.equal(attributes(htmlTags[0][0]).get('lang'), route.lang, route.path + ' HTML lang');
@@ -92,6 +115,13 @@ async function generatedPages(directory, prefix) {
   }
   return result;
 }
+
+test('comment removal cannot create new markup', () => {
+  assert.equal(withoutComments('<!<!-- hidden -->-->'), '<! -->');
+  assert(!withoutComments('<!<!-- hidden -->-->').includes('<!--'));
+  assert.equal(withoutComments('<ht<!-- hidden -->ml lang="vi">'), '<ht ml lang="vi">');
+  assert.equal(withoutComments('<!-- unterminated <html lang="vi">'), '');
+});
 
 test('offline example build has correct and reciprocal VI/EN metadata', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'cv-examples-metadata-'));
@@ -159,6 +189,8 @@ test('offline example build has correct and reciprocal VI/EN metadata', async t 
   rejects('wrong canonical', original.replace(canonical, canonical.replace(vi, '/mau-cv/marketing/')), /own canonical/u);
   rejects('wrong page language', original.replace('<html lang="vi">', '<html lang="en">'), /HTML lang/u);
   rejects('commented alternate', original.replace(alternate, '<!--' + alternate + '-->'), /language alternate count/u);
+  rejects('comment splitting an html tag', original.replace(
+    '<html lang="vi">', '<ht<!-- comment -->ml lang="vi">'), /one html tag/u);
   const missing = new Map(pages);
   missing.delete(en);
   assert.throws(() => verifyPages(missing), /complete generated example route inventory/u);
