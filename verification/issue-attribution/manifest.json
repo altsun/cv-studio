@@ -1,0 +1,32 @@
+{
+  "source_revision": "2415ba5ff57e52eb5e72416fa6374fae5c8cb8e7",
+  "base_revision": "ff87abcc089e94f57a85a6172c412bc196a9747b",
+  "scope": "L1 documentation distribution only",
+  "canonical_issue_source_sha256": "931e0f18532a6cef64c8c3fb85c104bf547258d819e3bcd93a5bade60f1c9b26",
+  "chunks": [
+    {
+      "name": "snapshot_base",
+      "length": 4918,
+      "sha256": "7f468576409530cfed37c5d07aea8b650c3c647cc3bcb93381e4db61fe7586a4"
+    },
+    {
+      "name": "issue_suffix",
+      "length": 3228,
+      "sha256": "1dd204a8e128ba3aa9277194de5173fa987e2527a01f4887aa0a2067b83e9107"
+    },
+    {
+      "name": "agents_base",
+      "length": 1561,
+      "sha256": "e168d8004d51165045cab7e4dc2bdaa99945d2f42b1aa18923fe411c66a096da"
+    },
+    {
+      "name": "agents_suffix",
+      "length": 710,
+      "sha256": "485a072ba543a5a7953b4624066fa8f01af912e23bfdd6343dda68636bca4568"
+    }
+  ],
+  "whole_sha256": {
+    "snapshot": "e94c0765419bde8ecbf89852118d76d8ef997447a2072b1a39f03ad7275c05c0",
+    "agents": "42525c56ff2d649ed9967e87f56b7bd910e166da863718ff4126d7cb2e4d4254"
+  }
+}
