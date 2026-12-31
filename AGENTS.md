@@ -31,6 +31,6 @@ Source: [Agent Ops canonical attribution section](https://github.com/altsun/agen
 
 ## Shared agent-created issue attribution rule
 
-Read and follow [the issue attribution section](.agents/rules/shared/pr-attribution.md#agent-created-issue-attribution) when creating an issue. The existing pull request attribution rule remains unchanged.
+Read and follow [the issue attribution section](.agents/rules/shared/pr-attribution.md#agent-created-issue-attribution) when creating an issue. Apply the [preceding PR attribution requirements](.agents/rules/shared/pr-attribution.md#agent-created-pull-request-attribution) as prerequisites for issue attribution; the existing PR rule remains unchanged.
 
 Pinned source: [Agent Ops canonical issue attribution rule](https://github.com/altsun/agent-ops/blob/2415ba5ff57e52eb5e72416fa6374fae5c8cb8e7/catalog/rules/core/git.md#agent-created-issue-attribution). See the [local distribution verification](verification/issue-attribution/README.md) and [canonical bounded issue verification](https://github.com/altsun/agent-ops/blob/2415ba5ff57e52eb5e72416fa6374fae5c8cb8e7/verification/issue-attribution/README.md).
