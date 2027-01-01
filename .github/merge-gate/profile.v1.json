@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "repository": "altsun/cv-studio",
+  "required_jobs": [
+    {"workflow_path": ".github/workflows/test.yml", "name": "test"}
+  ],
+  "test_commands": [
+    "npm ci",
+    "npm test",
+    "node verification/section-outline/check-move-layout.mjs",
+    "node verification/json-transfer/check.mjs",
+    "npx playwright install --with-deps chromium webkit",
+    "npm run test:e2e"
+  ],
+  "coverage": null,
+  "notes": "Preserves browser and editor regression tests."
+}
