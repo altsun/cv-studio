@@ -78,6 +78,58 @@
   use production data, secrets, paid APIs, or trigger deployments without
   explicit authorization. This policy grants no new execution or write rights.
 
+## External data, metrics and operational acceptance
+
+Apply these rules when a change collects, persists, displays or automates data
+from an external provider. Scale the evidence to risk; do not introduce a new
+framework when a single concrete consumer suffices.
+
+- Prefer a first-party, documented source over third-party counters, inferred
+  proxies or badge-request counts. Record provider, endpoint or API version,
+  scope, observation time and aggregation in versioned artifacts. State
+  unavailable metrics as unavailable; never fabricate, extrapolate or relabel
+  them.
+- Keep metric semantics exact: labels and captions must describe what the
+  provider counts. Repository traffic is not GitHub profile traffic; a window's
+  deduplicated unique count is not additive across days, windows or overlapping
+  repositories; top-N and partial aggregates are not totals. Include positive
+  and negative controls for mislabeling and cross-period sums.
+- Missing observations remain unknown or null, never zero. Store an explicit
+  zero only when the provider reports zero. Preserve gaps and hide or qualify
+  totals that require a complete range; do not infer missing history.
+- Preserve last-known-good data on failures; write atomically and serialize
+  read-modify-write. Record a sanitized error and visible stale state in every
+  locale that displays the metric. Recovery must restore freshness without
+  overwriting newer good data.
+- Use least-privilege credentials scoped to the minimum repository and
+  permission; never put credentials in source, logs, artifacts, issues, PRs or
+  chat. Missing, expired or insufficient credentials fail closed with a visible
+  configuration error and preserve last-known-good data. Do not fall back to a
+  token lacking the documented permission or request a broader scope for
+  convenience.
+- Automation must work under the repository's branch protection and rulesets.
+  Prefer one serialized publisher that updates an automation branch and uses a
+  PR plus normal merge; never bypass protection, add bypass actors, widen write
+  permissions, force-push or auto-merge merely to keep the workflow running. If
+  GitHub blocks bot PR creation, fail closed with a compare URL or owner action
+  instead of changing protection or permissions. Ensure competing writers
+  cannot race or retrigger each other; a concurrency group alone does not make
+  multi-file commits conflict-free. Bound schedules, timeouts and retry loops.
+- Separate implementation acceptance from operational acceptance. Offline
+  tests, model checks and artifact controls do not prove credential
+  provisioning, a successful scheduled or manual run, branch-protection
+  compatibility or rendered user-facing output. Report live integration as PASS
+  only after the real path ran successfully at the reviewed revision; otherwise
+  report BLOCKED, NOT RUN or NOT APPLICABLE and keep mandatory gates closed. Do
+  not claim current-HEAD operational success from an older run, a mock, a green
+  unit test or a configured but unexercised workflow.
+- For public displays, verify the checks that apply to the locales and
+  mechanisms actually used: provenance and captions; labels and alt text in each
+  supported locale (both where the display is bilingual); values against a
+  persisted dataset where one exists; cache-busting behavior where used; and
+  stale or error states in every locale that displays them. Record external
+  rendering and cache limits as unverified where they cannot be exercised.
+
 ## Visible UI changes and screenshot evidence
 
 - Every PR with a visible UI change MUST include a paired BEFORE and AFTER
