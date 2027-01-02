@@ -4,13 +4,13 @@
 
 Read and follow [the shared CodeRabbit PR review rule](.agents/rules/shared/coderabbit.md) when creating or updating a pull request.
 
-Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/e67f67359ed0fd1329a8017057ea61b5b4279ed0/catalog/rules/core/coderabbit.md).
+Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/1c6afd39cee29efbf3e2190030cbe87530b690e4/catalog/rules/core/coderabbit.md).
 
 ## Shared verification and independent reviewer rule
 
 Read and follow [the shared verification and independent reviewer rule](.agents/rules/shared/verification.md) when working on changes and reviewing pull requests.
 
-Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/460c2ec5f408eef47c9b4d68042c45d84ad99af1/catalog/rules/core/verification.md).
+Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/1c6afd39cee29efbf3e2190030cbe87530b690e4/catalog/rules/core/verification.md).
 
 ## Reviewer designations
 
