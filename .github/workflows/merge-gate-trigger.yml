@@ -74,7 +74,7 @@ jobs:
     concurrency:
       group: merge-gate-${{ github.repository }}-${{ needs.resolve.outputs.head_sha }}
       cancel-in-progress: true
-    uses: altsun/agent-ops/.github/workflows/merge-gate.yml@25893dba9c1b96b43274e85026f6cef52ae2fbec
+    uses: altsun/agent-ops/.github/workflows/merge-gate.yml@1c6afd39cee29efbf3e2190030cbe87530b690e4
     with:
-      policy-revision: 25893dba9c1b96b43274e85026f6cef52ae2fbec
+      policy-revision: 1c6afd39cee29efbf3e2190030cbe87530b690e4
       head-sha: ${{ needs.resolve.outputs.head_sha }}
