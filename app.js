@@ -926,14 +926,16 @@ try {
 
 function splitBounds() {
   const width = workspace.getBoundingClientRect().width;
-  return { width, min: 520, max: Math.max(520, Math.min(760, width - 531)) };
+  return { width, min: 520, max: Math.floor(Math.max(520, Math.min(760, width - 531))) };
 }
 
 function applySplit(width) {
   const bounds = splitBounds();
   const next = Math.round(Math.min(bounds.max, Math.max(bounds.min, width)));
   workspace.style.setProperty('--editor-width', next + 'px');
-  splitter.setAttribute('aria-valuenow', String(Math.round(next / Math.max(1, bounds.width) * 100)));
+  splitter.setAttribute('aria-valuemin', String(bounds.min));
+  splitter.setAttribute('aria-valuemax', String(bounds.max));
+  splitter.setAttribute('aria-valuenow', String(next));
   return next;
 }
 
