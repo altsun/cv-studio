@@ -1,5 +1,9 @@
 # CV Studio
 
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/altsun)
+
+[Support this project on GitHub Sponsors](https://github.com/sponsors/altsun)
+
 [Tiếng Việt](README.vi.md)
 
 CV Studio is a web app for creating and editing résumés in English or Vietnamese. Preview your layout as you edit and export an A4 PDF.
